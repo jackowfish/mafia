@@ -121,7 +121,7 @@ test("a player without a token takes their seat back by name", { skip }, async (
 test("a player can't use the controls of the mayor", { skip }, async () => {
   const { players: [ann] } = await dealtTable();
   for (const event of ["deal", "openNominations", "reveal", "setAlive", "settings", "dropMember"]) {
-    assert.deepEqual(await ann.send(event), { error: "host only" });
+    assert.deepEqual(await ann.send(event), { error: "Only the Mayor can do that." });
   }
 });
 
@@ -198,7 +198,7 @@ test("watchers only receive public snapshots from lobby through reveal", { skip 
   tv.socket.onAny((event, data) => events.push({ event, data }));
   assert.deepEqual(await tv.send("watch", { roomId }), { ok: true });
   for (const event of ["deal", "leave", "settings", "vote", "nominate", "runoffPick", "reveal", "addBots"]) {
-    assert.deepEqual(await tv.send(event), { error: "not joined" });
+    assert.deepEqual(await tv.send(event), { error: "Join a table first." });
   }
   const players = Array.from({ length: 4 }, connect);
   const ids = [];

@@ -154,10 +154,10 @@ function forgetChoices(g, goneId) {
 
 function whyTheyMustStay(g, memberId) {
   if (["trial", "verdict"].includes(g.phase) && g.accused.includes(memberId)) {
-    return "not while they're on trial - see it through first";
+    return "Wait until their trial ends.";
   }
   if (g.phase === "runoff" && g.runoff.candidates.includes(memberId)) {
-    return "not mid-runoff - settle it first";
+    return "Wait until the runoff ends.";
   }
   return null;
 }
@@ -175,8 +175,8 @@ export function removePlayer(g, memberId) {
 }
 
 export function setAlive(g, memberId, alive) {
-  if (typeof alive !== "boolean") return "bad call";
-  if (!g.players.includes(memberId)) return "they're not in this round";
+  if (typeof alive !== "boolean") return "Choose dead or alive.";
+  if (!g.players.includes(memberId)) return "That player isn't in this round.";
   if (!alive) {
     const err = whyTheyMustStay(g, memberId);
     if (err) return err;
@@ -190,78 +190,78 @@ export function setAlive(g, memberId, alive) {
 }
 
 export function openNominations(g) {
-  if (!["table", "results"].includes(g.phase)) return "wrong moment";
+  if (!["table", "results"].includes(g.phase)) return "Open nominations after the deal or results.";
   Object.assign(g, clearedVote(), { phase: "nominating" });
   return null;
 }
 
 export function nominate(g, me, picks) {
-  if (g.phase !== "nominating") return "nominations aren't open";
-  if (!g.players.includes(me)) return "you're not in this round";
-  if (!g.alive[me]) return "the dead don't point fingers";
-  if (!Array.isArray(picks) || picks.length !== 2) return "nominate exactly two players";
-  if (picks[0] === picks[1]) return "pick two different players";
-  if (picks.includes(me)) return "you can't nominate yourself";
-  if (!picks.every((id) => g.players.includes(id) && g.alive[id])) return "pick living players";
+  if (g.phase !== "nominating") return "Nominations aren't open.";
+  if (!g.players.includes(me)) return "You're not in this round.";
+  if (!g.alive[me]) return "You're dead and can't pick players.";
+  if (!Array.isArray(picks) || picks.length !== 2) return "Nominate exactly two players.";
+  if (picks[0] === picks[1]) return "Nominate two different players.";
+  if (picks.includes(me)) return "You can't nominate yourself.";
+  if (!picks.every((id) => g.players.includes(id) && g.alive[id])) return "Nominate living players.";
   g.nominations[me] = picks;
   closeIfEveryoneActed(g);
   return null;
 }
 
 export function closeNominations(g) {
-  if (g.phase !== "nominating") return "nominations aren't open";
-  return settleNominations(g) ? null : "need at least two nominated players";
+  if (g.phase !== "nominating") return "Nominations aren't open.";
+  return settleNominations(g) ? null : "Two players need nominations.";
 }
 
 export function pickInRunoff(g, me, picks) {
-  if (g.phase !== "runoff") return "there's no runoff";
-  if (!g.players.includes(me)) return "you're not in this round";
-  if (!g.alive[me]) return "the dead don't point fingers";
+  if (g.phase !== "runoff") return "No runoff in progress.";
+  if (!g.players.includes(me)) return "You're not in this round.";
+  if (!g.alive[me]) return "You're dead and can't pick players.";
   const { seats, candidates } = g.runoff;
   if (!Array.isArray(picks) || picks.length !== seats) {
-    return `pick exactly ${seats === 1 ? "one" : "two"} of the tied`;
+    return `Pick ${seats} from the tied players.`;
   }
-  if (new Set(picks).size !== picks.length) return "pick different players";
-  if (!picks.every((id) => candidates.includes(id))) return "pick among the tied";
-  if (picks.includes(me)) return "you can't pick yourself";
+  if (new Set(picks).size !== picks.length) return "Pick different players.";
+  if (!picks.every((id) => candidates.includes(id))) return "Pick only tied players.";
+  if (picks.includes(me)) return "You can't pick yourself.";
   g.runoff.picks[me] = picks;
   closeIfEveryoneActed(g);
   return null;
 }
 
 export function closeRunoff(g) {
-  if (g.phase !== "runoff") return "there's no runoff";
-  if (!Object.keys(g.runoff.picks).length) return "nobody has picked yet";
+  if (g.phase !== "runoff") return "No runoff in progress.";
+  if (!Object.keys(g.runoff.picks).length) return "No picks yet.";
   settleRunoff(g);
   return null;
 }
 
 export function callVote(g) {
-  if (g.phase !== "trial") return "wrong moment";
+  if (g.phase !== "trial") return "Wait for the trial to open voting.";
   g.phase = "verdict";
   return null;
 }
 
 export function vote(g, me, accusedId) {
-  if (g.phase !== "verdict") return "the vote isn't open";
-  if (!g.players.includes(me)) return "you're not in this round";
-  if (!g.alive[me]) return "the dead don't vote";
-  if (g.accused.includes(me)) return "the accused don't vote";
-  if (!g.accused.includes(accusedId)) return "vote for one of the accused";
+  if (g.phase !== "verdict") return "Voting isn't open.";
+  if (!g.players.includes(me)) return "You're not in this round.";
+  if (!g.alive[me]) return "You're dead and can't vote.";
+  if (g.accused.includes(me)) return "The accused can't vote.";
+  if (!g.accused.includes(accusedId)) return "Vote for one of the accused.";
   g.votes[me] = accusedId;
   closeIfEveryoneActed(g);
   return null;
 }
 
 export function closeVote(g) {
-  if (g.phase !== "verdict") return "the vote isn't open";
-  if (!Object.keys(g.votes).length) return "nobody has voted yet";
+  if (g.phase !== "verdict") return "Voting isn't open.";
+  if (!Object.keys(g.votes).length) return "No votes yet.";
   settleVote(g);
   return null;
 }
 
 export function revote(g) {
-  if (g.phase !== "results" || !g.verdict.hung) return "the jury isn't hung";
+  if (g.phase !== "results" || !g.verdict.hung) return "Only a hung jury can vote again.";
   Object.assign(g, { votes: {}, verdict: null, phase: "verdict" });
   return null;
 }

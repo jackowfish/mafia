@@ -1,0 +1,4 @@
+#room dialog:not([open]) { display: none; }
+#room .ledger > .face { width: 100%; }
+#room .ledger .grid { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); font-size: 18px; }
+#room .ledger > .back { align-self: start; }

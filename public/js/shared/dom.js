@@ -57,20 +57,20 @@ export const nameOf = (s, id) => s.members.find(m => m.id === id)?.name ?? "Some
 
 export function summary(s) {
   const box = el("section", "stack", header(s), el("h2", "", titles[s.phase]));
-  if (s.round) box.append(`${s.mafiaCount} mafia dealt`);
+  if (s.round) box.append(el("p", "", `${s.mafiaCount} mafia dealt`));
   if (s.winner) box.append(el("h2", "", s.winner === "town" ? "Town wins" : "Mafia wins"));
   if (s.phase === "lobby") {
     const total = s.members.filter(m => !m.isHost).length;
-    box.append(`${total} players · Need ${s.minPlayers} to deal`);
+    box.append(el("p", "", `${total} player${total === 1 ? "" : "s"} · Need ${s.minPlayers} to deal`));
     if (!s.hasMayor) box.append("Waiting for a mayor");
   }
   if (s.phase === "nominating") box.append(`${s.nomsIn} / ${s.nomsTotal} nominations in`);
   if (s.runoff) {
     const r = s.runoff;
     box.append(`${r.picksIn} / ${r.picksTotal} in · Pick ${r.seats} from ${r.candidates.map(id => nameOf(s, id)).join(", ")}`);
-    if (r.attempt > 1) box.append("Tie again and the deck decides.");
+    if (r.attempt > 1) box.append(el("p", "", "Tie again and the deck decides."));
   }
-  if (s.drawnByLot) box.append("The deck broke the tie.");
+  if (s.drawnByLot) box.append(el("p", "", "The deck broke the tie."));
   if (s.phase === "trial") box.append("Time for speeches.");
   if (s.phase === "verdict") box.append(`${s.votesIn} / ${s.votersTotal} votes in`);
   if (s.verdict) box.append(s.verdict.hung ? "Hung jury" : nameOf(s, s.verdict.condemnedId) + " hangs");

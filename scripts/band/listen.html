@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mafia • Saloon sound check</title>
+<style>
+*{box-sizing:border-box}
+body{background:#20152b;color:#ffeabb;font:17px/1.5 Georgia,serif;margin:0 auto;padding:32px 5vw 64px;max-width:1100px}
+header{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(#642f52,#d85642);border:3px solid #f7ae63;padding:28px}
+header:before{content:"";position:absolute;right:-22px;bottom:-65px;width:255px;height:255px;background:repeating-linear-gradient(#ffda78 0 10px,#ffaf51 10px 13px);border-radius:50%;z-index:-1}
+header>*{text-shadow:2px 3px #422037}
+h1{font-size:clamp(34px,7vw,78px);line-height:1;margin:20px 0 0;letter-spacing:-.045em}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+article,section{background:#32213e;padding:20px;border-top:3px solid #985065}
+article{display:flex;flex-direction:column}
+small,footer{font: bold 13px/1.5 monospace;color:#78dfd0;letter-spacing:.04em}
+footer{margin-top:auto;color:#ffc279}
+h2{margin:6px 0 0;line-height:1.2}
+p{margin:10px 0 18px}
+audio{width:100%;margin-top:14px;height:40px}
+section{margin-top:24px}
+b{color:#ffbc73}
+.tracks{grid-template-columns:1fr;margin-bottom:36px}
+.track{border-top-color:#f7ae63}
+.track h2{font-size:32px}
+.track footer{margin-top:14px}
+.play{display:flex;flex-wrap:wrap;gap:10px}
+button{font:bold 15px/1 monospace;padding:13px 16px;border:0;background:#ffbc73;color:#20152b;cursor:pointer}
+button.join{background:none;color:#ffc279;box-shadow:inset 0 0 0 2px #985065}
+button[aria-pressed=true]{background:#78dfd0;color:#20152b;box-shadow:none}
+button:focus-visible{outline:3px solid #78dfd0;outline-offset:3px}
+table{border-collapse:collapse;width:100%}
+td,th{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-top:1px solid #54365c}
+th{color:#ffbc73;white-space:nowrap}
+</style>
+<header><small>MAFIA / TV &nbsp; • &nbsp; 01</small><h1>Saloon sound check</h1></header>
+<p>Three loops, then eight effects. All of the music is built from one tune, The Sidestep: it climbs A, C, F and then slips down F, E, E flat, D as if nothing happened. The notes fit both F major and D minor, so the friendly town and the guilty desert sing the same melody.</p>
+<main class="tracks"><!-- music --></main>
+<h2>Effects</h2>
+<p>Try the two ballot sounds quickly after each other while someone talks. Can you tell which is which from across the room?</p>
+<main><!-- cues --></main>
+<section>
+<h2>Plan for the full set</h2>
+<table>
+<tr><th>Lobby</th><td>The version of the theme that you choose here.</td></tr>
+<tr><th>Night</th><td>Almost silent: one bowed note and far guitar. The app has one phase for night and table talk, so this bed never reacts to a kill, a save or a private tap.</td></tr>
+<tr><th>Nominations</th><td>Upright bass and brushes with scraps of the tune, under conversation. One tick for each public nomination.</td></tr>
+<tr><th>Runoff</th><td>The nominations bed without its brushes, so the room feels the wait.</td></tr>
+<tr><th>Trial</th><td>The bell, then no music. The accused have the floor.</td></tr>
+<tr><th>Vote</th><td>Sundown, at one level from the first ballot to the last.</td></tr>
+<tr><th>Verdict</th><td>The music stops, then the same trapdoor for every hanged player.</td></tr>
+<tr><th>Hung jury</th><td>The rattle, a short unfinished bit of the tune, then Sundown again for the new vote.</td></tr>
+<tr><th>Town wins</th><td>A short, loud house band ending in F major. It waits for the public winner.</td></tr>
+<tr><th>Mafia wins</th><td>The same ending in D minor on low guitar and harmonica. It also waits for the public winner.</td></tr>
+<tr><th>Reveal</th><td>Slow solo piano while the cards turn over, which leads back to the lobby.</td></tr>
+</table>
+<footer>TV only · Phones silent · All recordings CC0 1.0, credited in SAMPLES.md</footer>
+</section>
+<script>
+let context, playing;
+const stop = () => {
+  if (!playing) return;
+  playing.source.stop();
+  playing.button.setAttribute("aria-pressed", "false");
+  playing = null;
+};
+const players = document.querySelectorAll("audio");
+players.forEach((player) => player.addEventListener("play", () => {
+  stop();
+  players.forEach((other) => { if (other !== player) other.pause(); });
+}));
+document.querySelectorAll("button").forEach((button) => button.addEventListener("click", async () => {
+  const again = playing?.button === button;
+  stop();
+  if (again) return;
+  players.forEach((player) => player.pause());
+  context ??= new AudioContext();
+  await context.resume();
+  if (!button.track) {
+    const data = button.closest("article").querySelector("audio").src.split(",")[1];
+    button.track = await context.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer);
+  }
+  stop();
+  const start = +button.dataset.start, length = +button.dataset.length;
+  const source = new AudioBufferSourceNode(context, {
+    buffer: button.track, loop: true, loopStart: start, loopEnd: start + length,
+  });
+  source.connect(context.destination);
+  source.start(0, start + (button.dataset.from ? length + +button.dataset.from : 0));
+  button.setAttribute("aria-pressed", "true");
+  playing = { source, button };
+}));
+</script>
+</html>

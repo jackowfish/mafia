@@ -77,4 +77,71 @@ sundown = [
             others=(("harp", 0, [REST, ".4 74:4^ 72:8", "70:12 .4", "69:6 70:2 69:6 .2"]),)),
 ]
 
-PIECES = {"house": (112, house), "desert": (72, desert), "sundown": (84, sundown)}
+# Night, 64 beats a minute, 16 bars. A far guitar remembers bits of the tune over one bowed note.
+night = [
+    Section("Lamps out", ["Dm", "Dm", "Dm", "Dm", "Gm", "Gm", "A7", "A7"], "fender",
+            [".4 57:2 60:2 65:8", REST, ".8 64:2 63:2 62:4", REST,
+             ".4 55:2 58:2 62:8", REST, ".8 57:4 55:4", ".4 52:12"]),
+    Section("Far fire", ["Dm", "Dm", "Bb", "Bb", "Gm", "Gm", "A7", "A7"], "harp",
+            [REST, ".4 69:12^", REST, ".4 65:12", REST, ".8 67:8", REST, ".4 64:8 .4"],
+            others=(("fender", 0, [".8 50:8", REST, ".8 58:4 57:4", REST,
+                                   ".8 55:8", REST, ".8 57:2 58:2 55:4", REST]),)),
+]
+
+# Nominations, 96 beats a minute, 24 bars. The hook moves into the bass, and scraps of it answer.
+UNDER = ["Dm", "Dm", "Gm", "A7", "Dm", "Bb", "Gm/A7", "Dm"]
+WALK = ["38:6 45:2 41:4 40:2 39:2", "38:6 45:2 38:4 40:2 41:2", "43:6 38:2 46:4 45:2 44:2", "45:6 40:2 43:4 40:4",
+        "38:6 45:2 41:4 40:2 39:2", "46:6 41:2 38:4 41:4", "43:6 46:2 45:4 40:4", "38:6 45:2 38:4 .4"]
+nominations = [
+    Section("Who, me?", UNDER, "bass", WALK,
+            others=(("archtop", 0, [REST, ".8 60:2 62:2 57:4", REST, ".12 61:2! 64:2!",
+                                    REST, ".8 62:2 65:2 62:4", REST, REST]),)),
+    Section("Somebody saw", UNDER, "bass", WALK,
+            others=(("fender", 0, [REST, ".4 57:2 60:2 65:4 64:2 63:2", "62:6 .10", REST,
+                                   REST, ".8 53:4 50:4", REST, ".8 53:2 52:2 50:4"]),)),
+    Section("Not looking at anyone", UNDER, "bass", WALK,
+            others=(("archtop", 0, [".12 69:4", REST, ".8 65:2 64:2 62:4", REST,
+                                    REST, REST, ".12 64:2! 61:2!", ".8 57:8"]),)),
+]
+
+# Runoff, the same tempo and bass notes, 16 bars. The brushes leave and the bow comes in.
+HOLD = ["38:12 45:4", "38:16", "43:16", "45:12 .4", "38:12 36:4", "46:12 .4", "43:8 45:8", "38:12 .4"]
+runoff = [
+    Section("Waiting", UNDER, "bass", HOLD,
+            others=(("fender", 0, [REST, ".8 57:2 60:2 57:4", REST, REST, REST, REST, REST, ".8 53:2 52:2 50:4"]),)),
+    Section("Still waiting", UNDER, "bass", HOLD,
+            others=(("fender", 0, [REST, REST, ".8 58:4 55:4", REST, REST, ".8 62:4 58:4", REST, REST]),)),
+]
+
+# Hung jury. The hook stops one step before home.
+hung = [Section("One short", ["Dm"], "fender", ["69:2 72:2 77:4 76:2 75:6"], -12)]
+
+# Town wins, 120 beats a minute. The house band plays the end of the tune in F major.
+TOWN_END = [HOOK, CLIMB, FALL, "65:2 69:2 72:4 74:4 72:4", "74:3 73:1 70:4 67:4 76:4", "77:2! .2 72:2! .2 77:8"]
+town = [
+    Section("Doors fly open", ["C7"], "piano", [".8 64:2 65:2 67:2 68:2"]),
+    Section("Sunday best", ["F6", "Bb6/G7", "Gm7/C7", "F6/D7", "Gm7/C7", "F6"], "piano", TOWN_END,
+            others=(("harp", 0, [REST, REST, REST, "65:4 69:4 66:8", "70:8 64:8", "65:2! .2 69:2! .2 69:8"]),
+                    ("banjo", -12, [REST, REST, REST, REST, REST, "77:2! .2 72:2! .2 77:8"]))),
+]
+
+# Mafia wins, 72 beats a minute. The same bars in D minor, for the desert players.
+mafia = [
+    Section("Long shadows", DESERT_CHORDS[4:], "fender", [HOOK, CLIMB, FALL, "65:3 64:1 62:12"], -12,
+            others=(("harp", 0, [REST, ".4 65:12", FALL, "65:3 64:1 62:12"]),)),
+]
+
+# Reveal, 66 beats a minute, 16 bars. One guitar plays the tune in F, then turns it to D minor.
+reveal = [
+    Section("Cards up", [*TOWN_CHORDS[:6], "Gm7/C7", "F6"], "fender",
+            [*TOWN[:7], "65:12 .4"]),
+    Section("So it was you", ["Bb", "F", "Gm", "A7"], "fender",
+            ["74:10 72:2 70:4", "72:10 .2 69:4", "70:6 69:2 67:8", "64:4 67:4 69:8"]),
+    Section("Back to the road", DESERT_CHORDS[4:], "fender", [HOOK, CLIMB, FALL, "65:3 64:1 62:12"]),
+]
+
+PIECES = {"house": (112, house), "desert": (72, desert), "sundown": (84, sundown), "night": (64, night),
+          "nominations": (96, nominations), "runoff": (96, runoff), "hung": (72, hung), "town": (120, town),
+          "mafia": (72, mafia), "reveal": (66, reveal)}
+# These play once. The others are loops.
+ONCE = {"hung", "town", "mafia"}

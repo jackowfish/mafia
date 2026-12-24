@@ -14,13 +14,17 @@ import numpy as np
 import pyloudnorm as pyln
 import soundfile as sf
 from arrange import score
+from charts import ONCE
 from samples import CACHE, pitch_of
 from scipy import ndimage, signal
 
 OUT = CACHE.parents[1]
 SR = 44100
 GUARD = SR // 4
-TARGET = -16.0
+TARGET = defaultdict(lambda: -16.0, night=-23.0, nominations=-20.0, runoff=-20.0, reveal=-18.0, hung=-18.0)
+# A piece that plays once has a short start and a tail for the room.
+START, TAIL = round(0.1 * SR), round(3.4 * SR)
+SWING = {"house": 0.3, "town": 0.3, "nominations": 0.2, "runoff": 0.2}
 UNPITCHED = {"brush", "stir", "kick", "foot", "floor"}
 BOWED = {"harp", "bow"}
 # These have one recorded strength, so the renderer softens the tone of quiet notes.
@@ -46,6 +50,11 @@ MOVES = {
     "house": {"harp": 1.5, "banjo": -0.5},
     "desert": {"archtop": -2.0, "bass": -2.0, "floor": -2.0, "harp": -0.5},
     "sundown": {"harp": 0.0, "archtop": 0.5, "bow": -1.0},
+    "night": {"harp": -6.0, "archtop": -3.0, "bow": -1.0},
+    "nominations": {"bass": -1.0, "fender": 0.0, "archtop": 2.5, "stir": 1.0},
+    "runoff": {"fender": -2.0, "bow": -1.0, "floor": -3.0},
+    "town": {"harp": 0.0},
+    "mafia": {"archtop": -2.0, "bass": -2.0, "floor": -2.0, "harp": 1.0},
 }
 # Small fader moves in dB for one section, so that no part of a loop jumps out.
 RIDES = {
@@ -217,7 +226,8 @@ def render(title):
     tempo, form, notes = score(title)
     unit = 15 / tempo
     length = 16 * sum(len(s.bars) for s in form)
-    frames = round(length * unit * SR)
+    start = START if title in ONCE else 0
+    frames = round(length * unit * SR) + (START + TAIL if title in ONCE else 0)
     band = Band(title)
     buses = defaultdict(lambda: np.zeros((frames, 2)))
     log = []
@@ -228,8 +238,8 @@ def render(title):
         # The whole band leans together a little, on top of the spread of each player.
         drift = 0.97 * drift + band.rng.gauss(0, 0.5)
         ms = late + drift + max(-2.2 * spread, min(2.2 * spread, band.rng.gauss(0, spread)))
-        beat = swing(note.time, 0.3) if title == "house" else note.time
-        at = round((beat * unit + ms / 1000) * SR) - before
+        beat = swing(note.time, SWING[title]) if title in SWING else note.time
+        at = start + round((beat * unit + ms / 1000) * SR) - before
         np.add.at(buses[note.part], np.arange(at, at + len(y)) % frames, y)
         log.append(dict(bar=int(note.time // 16) + 1, beat=round(note.time % 16 / 4 + 1, 2), part=note.part,
                         pitch=note.pitch if note.part not in UNPITCHED else None, sixteenths=round(note.length, 2),
@@ -252,28 +262,34 @@ def render(title):
             cycles = round(frames / SR * 5.1)
             phase = 2 * np.pi * cycles * np.arange(frames) / frames
             x *= (1 - 0.16 * (1 + np.sin(phase)))[:, None]
-        x *= 10 ** ((db + MOVES[title].get(part, 0)) / 20) / level_of(x)
+        x *= 10 ** ((db + MOVES.get(title, {}).get(part, 0)) / 20) / level_of(x)
         stems[part] = x
         master += x
         send += x * wet
-    master += room(send, 0.55 if title == "house" else 1.5, 5200 if title == "house" else 3800)
+    master += room(send, *((0.55, 5200) if title in ("house", "town") else (2.2, 3000) if title == "night" else (1.5, 3800)))
     # Leave a shallow space for speech, and warm the bottom for a television.
     master = bell(master, 2400, 0.8, -2.5)
     master = bell(master, 190, 0.9, 1.0)
     power = ndimage.uniform_filter1d((master**2).mean(1), SR // 8, mode="wrap")
+    # The running mean can fall just below zero in silence.
+    power = np.maximum(power, 0)
     threshold = np.sqrt(np.percentile(power, 80))
     gain = np.maximum(1, np.sqrt(power) / threshold) ** (1 / 1.7 - 1)
     master *= ndimage.uniform_filter1d(gain, SR // 20, mode="wrap")[:, None]
-    rides = np.concatenate([np.full(16 * len(s.bars) * 100, RIDES[title].get(s.name, 0.0)) for s in form])
+    rides = np.concatenate([np.full(16 * len(s.bars) * 100, RIDES.get(title, {}).get(s.name, 0.0)) for s in form])
     rides = np.interp(np.arange(frames), np.arange(len(rides)) * unit * SR / 100, rides)
     master *= 10 ** (ndimage.uniform_filter1d(rides, SR, mode="wrap") / 20)[:, None]
     meter = pyln.Meter(SR)
     for _ in range(3):
-        around = np.vstack([master, master[:SR]])
-        master = limit(master * 10 ** ((TARGET - meter.integrated_loudness(around)) / 20), 10 ** (-2 / 20))
+        around = master if title in ONCE else np.vstack([master, master[:SR]])
+        master = limit(master * 10 ** ((TARGET[title] - meter.integrated_loudness(around)) / 20), 10 ** (-2 / 20))
+    guard = GUARD
+    if title in ONCE:
+        guard = 0
+        master[-SR // 2:] *= np.linspace(1, 0, SR // 2)[:, None] ** 2
     sf.write(OUT / f"{title}.wav", master, SR, "PCM_24")
     # A quarter of a second of the loop itself guards both ends. A player can then loop exactly.
-    guarded = np.vstack([master[-GUARD:], master, master[:GUARD]]).astype("f")
+    guarded = np.vstack([master[len(master) - guard:], master, master[:guard]]).astype("f")
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
                     "-b:a", "192k", OUT / f"{title}.mp3"], input=guarded.tobytes(), check=True)
     balance, inside = {}, signal.butter(2, [220, 1800], "bandpass", fs=SR, output="sos")
@@ -284,7 +300,7 @@ def render(title):
     for n in notes:
         if not n.written or n.length < 2:
             continue
-        a = round((n.time + 0.3) * unit * SR)
+        a = start + round((n.time + 0.3) * unit * SR)
         b = min(frames, a + round(min(n.length, 6) * unit * SR * 0.8))
         own, rest = heard[n.part][a:b], everything[a:b] - heard[n.part][a:b]
         bar = int(n.time // 16)
@@ -296,7 +312,7 @@ def render(title):
         band_power = signal.sosfilt(signal.butter(4, [1000, 4000], "bandpass", fs=SR, output="sos"), x, axis=0)
         low = signal.sosfilt(signal.butter(4, 25, fs=SR, output="sos"), x, axis=0)
         balance[part] = [round(10 * np.log10((y**2).mean()), 1) for y in (x, band_power, low)]
-    meta = dict(title=title, tempo=tempo, frames=frames, guard=GUARD, seconds=frames / SR, stems=balance,
+    meta = dict(title=title, tempo=tempo, frames=frames, guard=guard, once=title in ONCE, target=TARGET[title], seconds=frames / SR, stems=balance,
                 over_rest={k: round(float(np.median(v)), 1) for k, v in lines.items()},
                 tuning={k: [round(float(np.median(v)), 1), round(float(np.max(np.abs(v))), 1)] for k, v in tuning.items()},
                 sections=[[s.name, 16 * len(s.bars)] for s in form], notes=log)

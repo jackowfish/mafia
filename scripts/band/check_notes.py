@@ -9,7 +9,7 @@ from charts import PIECES
 NAMES = "C C# D Eb E F F# G Ab A Bb B".split()
 UNPITCHED = {"brush", "stir", "kick", "foot", "floor"}
 # Playable ranges of the real instruments. The harmonica starts at middle C.
-RANGES = {"piano": (28, 96), "banjo": (40, 71), "archtop": (40, 81), "fender": (40, 76), "bass": (28, 57),
+RANGES = {"piano": (28, 96), "banjo": (40, 71), "archtop": (40, 81), "fender": (40, 81), "bass": (28, 57),
           "bow": (28, 57), "harp": (60, 96)}
 
 

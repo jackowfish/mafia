@@ -74,7 +74,8 @@ def score(title):
     bars = [(s, j) for s in form for j in range(len(s.bars))]
     names = [halves(s.chords[j]) for s, j in bars]
     shape = {"archtop": [53, 58, 62], "piano": [53, 57, 62]}
-    write = {"house": house, "desert": desert, "sundown": sundown}[title]
+    write = {"house": house, "desert": desert, "sundown": sundown, "night": night, "nominations": nominations,
+             "runoff": runoff, "hung": hung, "town": town, "mafia": desert, "reveal": reveal}[title]
     for i, (section, j) in enumerate(bars):
         def play(t, part, pitch, length, velocity, written=False, mark="", i=i):
             notes.append(Note(16 * i + t, part, pitch, length, velocity, written, mark))
@@ -229,3 +230,77 @@ def sundown(play, section, i, j, names, following, shape, rng):
     if section.name in ("Dust", "Eyes", "Rope") and j % 2 == 0:
         # These open shapes leave out the third, which the low figure slides past.
         roll(play, 6, "archtop", {"Dm": [57, 62, 69], "Gm": [58, 62, 70]}[names[0]], 9, 0.3, 0.2)
+
+
+def night(play, section, i, j, names, following, shape, rng):
+    # The bow changes every second bar, so a breath of silence never marks an event.
+    if j % 2 == 0:
+        play(-0.6, "bow", 38, 33, 0.42)
+        if j % 4 == 2:
+            play(3, "bow", 45, 28, 0.3)
+    if j % 4 == 1:
+        roll(play, 2, "archtop", {"Dm": [50, 57, 62], "Bb": [50, 58, 65], "Gm": [50, 55, 62], "A7": [52, 57, 61]}[names[0]],
+             14, 0.32, 0.4)
+
+
+def nominations(play, section, i, j, names, following, shape, rng):
+    play(0, "stir", 60, 8, 0.38)
+    play(8, "stir", 60, 8, 0.34)
+    for t in (4, 12):
+        play(t, "brush", 60, 3, 0.46)
+        play(t, "foot", 60, 2, 0.4)
+    for t in ((14,), (6, 11), (10,), (6, 14))[(j + i // 8) % 4]:
+        play(t, "brush", 60, 2, rng.uniform(0.2, 0.28))
+    if j % 4 == 0:
+        play(0, "floor", 60, 6, 0.38)
+    # Two quiet guitar notes on some off-beats. Nothing else fills the space for talk.
+    if j % 2 == 0:
+        shape["archtop"] = voicing(names[0], 55, shape["archtop"])
+        roll(play, 4, "archtop", shape["archtop"][:2], 2.2, 0.36, 0.08)
+
+
+def runoff(play, section, i, j, names, following, shape, rng):
+    if j % 2 == 0:
+        play(-0.6, "bow", 38, 33, 0.4)
+    play(0, "floor", 60, 8, 0.36 if j % 2 == 0 else 0.26)
+    if j % 4 == 2:
+        shape["archtop"] = voicing(names[0], 57, shape["archtop"])
+        roll(play, 4, "archtop", shape["archtop"], 10 if names[0] == names[1] else 3.5, 0.34, 0.25)
+
+
+def hung(play, section, i, j, names, following, shape, rng):
+    roll(play, 0, "archtop", [50, 57, 62], 9, 0.5, 0.2)
+    play(0, "bass", 38, 9, 0.68)
+    play(0, "floor", 60, 8, 0.5)
+
+
+def town(play, section, i, j, names, following, shape, rng):
+    if i == 0:
+        for t, v in ((8, 0.44), (10, 0.5), (12, 0.56), (13, 0.44), (14, 0.66)):
+            play(t, "brush", 60, 2, v)
+        play(12, "bass", 36, 2, 0.7)
+        play(14, "bass", 40, 2, 0.74)
+    elif j < 5:
+        # Borrow the busiest part of the lobby arrangement, with rolling banjo.
+        last = type(section)("Told again", section.chords, section.lead, section.bars)
+        house(play, last, i, 4 + j % 3, names, following, shape, rng)
+    else:
+        for t, length in ((0, 2), (4, 2), (8, 9)):
+            roll(play, t, "archtop", [53, 57, 62], length, 0.66, 0.08)
+            roll(play, t, "piano", [41, 48, 53, 57], length, 0.6, 0.04)
+            play(t, "bass", 41 if t != 4 else 36, length, 0.8)
+            play(t, "brush", 60, 3, 0.7)
+            play(t, "kick", 60, 3, 0.6)
+
+
+def reveal(play, section, i, j, names, following, shape, rng):
+    """Thumb and fingers of the same guitar under the tune."""
+    for half, name in enumerate(names):
+        root, tones = chord(name)
+        low = near(root, 45)
+        single = names[0] == names[1]
+        if half and single:
+            play(8, "fender", near(tones[2], 50), 7, 0.4)
+        else:
+            play(8 * half, "fender", low, 15 if single else 7.5, 0.52)
+        play(8 * half + 6, "fender", near(tones[1], 55), 6, 0.32)

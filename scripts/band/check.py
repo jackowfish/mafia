@@ -33,16 +33,19 @@ def check(title):
     meter = pyln.Meter(SR)
     out["LUFS"] = round(meter.integrated_loudness(x), 2)
     out["dBTP"] = round(float(db(np.abs(signal.resample_poly(x, 4, 1, axis=0)).max())), 2)
-    # A click is a kink that its neighbors do not have. Compare the join with 10 ms on each side.
-    around = np.vstack([x[-441:], x[:441]])
-    kink = np.abs(np.diff(around, 3, axis=0)).max(1)
-    out["join_kink_over_neighbors"] = round(float(kink[438:441].max() / np.delete(kink, range(438, 441)).max()), 2)
-    # The guards must continue the loop, because a player can start early or late by a decoder delay.
-    before = decoded[offset - SR // 10:offset] - x[-SR // 10:]
-    after = decoded[offset + frames:offset + frames + SR // 10] - x[:SR // 10]
-    out["guard_error_dB"] = [round(float(db(np.abs(e).max())), 1) for e in (before, after)]
-    out["seam_level_jump_dB"] = round(float(db(np.sqrt((x[-SR // 4:] ** 2).mean()))
-                                            - db(np.sqrt((x[:SR // 4] ** 2).mean()))), 1)
+    if info["once"]:
+        out["edges_dB"] = [round(float(db(np.abs(e).max())), 1) for e in (x[:SR // 50], x[-SR // 50:])]
+    else:
+        # A click is a kink that its neighbors do not have. Compare the join with 10 ms on each side.
+        around = np.vstack([x[-441:], x[:441]])
+        kink = np.abs(np.diff(around, 3, axis=0)).max(1)
+        out["join_kink_over_neighbors"] = round(float(kink[438:441].max() / np.delete(kink, range(438, 441)).max()), 2)
+        # The guards must continue the loop, because a player can start early or late by a decoder delay.
+        before = decoded[offset - SR // 10:offset] - x[-SR // 10:]
+        after = decoded[offset + frames:offset + frames + SR // 10] - x[:SR // 10]
+        out["guard_error_dB"] = [round(float(db(np.abs(e).max())), 1) for e in (before, after)]
+        out["seam_level_jump_dB"] = round(float(db(np.sqrt((x[-SR // 4:] ** 2).mean()))
+                                                - db(np.sqrt((x[:SR // 4] ** 2).mean()))), 1)
     freq, power = signal.welch(x.mean(1), SR, nperseg=8192)
     edges = [40, 80, 160, 320, 640, 1000, 2000, 4000, 8000, 16000]
     total = power.sum()
@@ -94,8 +97,8 @@ def check(title):
     print(json.dumps({k: v for k, v in out.items() if k != "parts"}))
     for part, row in out["parts"].items():
         print("  ", part, row)
-    bad = [out["LUFS"] < -16.6 or out["LUFS"] > -15.4, out["dBTP"] > -1, not out["whole"],
-           out["join_kink_over_neighbors"] > 1.5, any(p["widest_stretch"] > 3 for p in out["parts"].values())]
+    bad = [abs(out["LUFS"] - info["target"]) > 0.6, out["dBTP"] > -1, not out["whole"],
+           max(out["edges_dB"]) > -45 if info["once"] else out["join_kink_over_neighbors"] > 1.5, any(p["widest_stretch"] > 3 for p in out["parts"].values())]
     return any(bad)
 
 

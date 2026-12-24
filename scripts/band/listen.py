@@ -9,19 +9,33 @@ from urllib.parse import quote
 from cues import CUES, HERE, OUT, load
 from samples import ARCHTOP, BASS, BRUSHES, FENDER, GANJO, VCSL
 
-# Title, one sentence, instruments.
+DESERT = "Clean Fender with tremolo, harmonica, archtop guitar, bowed and plucked upright bass, brushed tom"
+# Title, phase, one sentence, instruments. The order is the order of a game.
 MUSIC = {
-    "house": ("House band", "Theme A, for the lobby",
-              "The piano tells the tune, the harmonica gives its alibi, and the banjo tells it again a little "
-              "differently.",
-              "Old player piano, guitar banjo, archtop guitar, harmonica, upright bass, brushes"),
-    "desert": ("Desert road", "Theme B, for the lobby",
-               "The same tune in the minor with a lot of air: low electric guitar first, then harmonica.",
-               "Clean Fender with tremolo, harmonica, archtop guitar, bowed and plucked upright bass, brushed tom"),
-    "sundown": ("Sundown", "The vote",
-                "The slippery four notes of the tune become a low figure that circles over one bowed note and "
-                "never settles.",
-                "Clean Fender, harmonica, archtop guitar, bowed and plucked upright bass, brushed tom"),
+    "desert": ("Desert road", "Lobby",
+               "The tune in the minor with a lot of air: low electric guitar first, then harmonica.", DESERT),
+    "night": ("Lamps out", "Night and table talk",
+              "One bowed note, and a far guitar that remembers bits of the tune.",
+              "Clean Fender, bowed upright bass, archtop guitar, harmonica"),
+    "nominations": ("Who, me?", "Nominations",
+                    "The tune hides in the bass while guitars mutter answers over brushes.",
+                    "Plucked upright bass, brushes, archtop guitar, clean Fender"),
+    "runoff": ("Waiting", "Runoff",
+               "The nominations tune without its brushes, over a bowed note.",
+               "Plucked and bowed upright bass, brushed tom, clean Fender, archtop guitar"),
+    "sundown": ("Sundown", "Vote",
+                "The slippery four notes of the tune circle over one bowed note and never settle.", DESERT),
+    "hung": ("One short", "Hung jury",
+             "The tune stops one note before home. The rattle effect plays first.",
+             "Clean Fender, archtop guitar, plucked upright bass, brushed tom"),
+    "town": ("Doors fly open", "Town wins",
+             "The house band turns up for the first time all game and finishes the tune in F major.",
+             "Old player piano, guitar banjo, archtop guitar, harmonica, upright bass, brushes, kick"),
+    "mafia": ("Long shadows", "Mafia wins",
+              "The same ending in D minor, played by the desert.", DESERT),
+    "reveal": ("Cards up", "Reveal",
+               "One guitar plays the tune kindly in F, then turns it back to the desert for the lobby.",
+               "Clean Fender with tremolo"),
 }
 FOLDERS = {"rub": "Cabasa", "thump": "Cajon", "tap": "Cajon", "clave": "Claves", "bell": "Nepalese hand bell",
            "crank": "Ratchet", "swish": "Shaker", "snap": "Slapstick", "spurs": "Sleigh bells",
@@ -33,7 +47,7 @@ def sound(name):
 
 
 def credit_takes():
-    """List every recording in the three mixes, pinned by revision and Git blob."""
+    """List every recording in the music, pinned by revision and Git blob."""
     pinned = dict([VCSL, BASS, ARCHTOP, FENDER, GANJO, BRUSHES])
     used = defaultdict(set)
     for name in MUSIC:
@@ -64,10 +78,13 @@ def main():
     for name, (title, use, text, instruments) in MUSIC.items():
         meta = json.loads((OUT / f"{name}.json").read_text())
         start = meta["guard"] / 44100
-        music.append(f"""<article class="track"><small>{use} · {meta['seconds']:.0f}s loop · {meta['tempo']} bpm</small>
-        <h2>{title}</h2><p>{html.escape(text)}</p>
-        <div class="play"><button data-start="{start}" data-length="{meta['seconds']}">Loop without a gap</button>
-        <button class="join" data-start="{start}" data-length="{meta['seconds']}" data-from="-6">Hear the join</button></div>
+        length = meta["seconds"]
+        buttons = "" if meta["once"] else f"""<div class="play">
+        <button data-start="{start}" data-length="{length}">Loop without a gap</button>
+        <button class="join" data-start="{start}" data-length="{length}" data-from="-6">Hear the join</button></div>"""
+        kind = "plays once" if meta["once"] else "loop"
+        music.append(f"""<article class="track"><small>{use} · {length:.0f}s, {kind}</small>
+        <h2>{title}</h2><p>{html.escape(text)}</p>{buttons}
         <audio controls preload="metadata" src="{sound(name)}"></audio><footer>{instruments}</footer></article>""")
     effects = []
     for i, (name, (title, detail, _, layers)) in enumerate(CUES.items(), 1):

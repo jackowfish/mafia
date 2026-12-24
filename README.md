@@ -37,6 +37,29 @@ docker run --rm -p 3000:3000 mafia
 
 Open http://localhost:3000.
 
+## Develop
+
+```
+npm ci
+npm start            # needs Redis at REDIS_URL
+npm run lint
+TEST_REDIS_URL=redis://127.0.0.1:6379 npm test
+```
+
+Without `TEST_REDIS_URL`, the server tests are skipped and only the rules and the views are tested.
+
+| path | what |
+| --- | --- |
+| `src/deck.js` | the cards and their roles |
+| `src/game.js` | the rules, with no I/O |
+| `src/bots.js` | the players of a test table |
+| `src/views.js` | what the whole room may see, and what one member may see |
+| `src/store.js` | rooms in Redis, and the lock for each room |
+| `src/sockets.js` | the Socket.IO events |
+| `public/js` | the page, as plain ES modules with no build step |
+
+Member IDs are public. A phone proves its seat with a secret token from `join`, and the mayor uses the host token. A person who lost their token takes their seat back by name, but that doesn't work for the seat of the mayor.
+
 ## Config
 
 | env | default | what |

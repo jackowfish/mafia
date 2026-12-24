@@ -15,9 +15,10 @@ const allHands = (g) => Object.fromEntries(g.players.map((id) => [id, cardFace(g
 
 // Everybody in the room receives this state.
 // Never add a hidden card, a ballot, a seat token or the note for the mayor.
-export function publicState(roomId, { meta, members, game: g, settings, bots, isTest }) {
+export function publicState(roomId, { meta, members, looks, game: g, settings, bots, isTest }) {
   const out = {
     roomId,
+    hasMayor: !!meta.hostId,
     settings,
     isTest,
     minPlayers: minPlayersFor(settings),
@@ -30,6 +31,7 @@ export function publicState(roomId, { meta, members, game: g, settings, bots, is
       return {
         id,
         name,
+        look: looks[id],
         isHost: id === meta.hostId,
         isBot: bots.has(id),
         inRound,

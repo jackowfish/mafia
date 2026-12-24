@@ -28,6 +28,15 @@ export function createApp({ redisUrl, testPin }) {
   app.get("/health", (_req, res) => res.type("text/plain").send("ok"));
   app.use(express.static(PUBLIC_DIR));
 
+  app.post("/api/tables", async (_req, res) => {
+    try {
+      res.json(await store.createRoom());
+    } catch (err) {
+      console.error("create table failed:", err);
+      res.status(500).json({ error: "something went wrong" });
+    }
+  });
+
   app.post("/api/rooms", async (req, res) => {
     const { name, test, pin } = req.body ?? {};
     // Only the server knows the pin, so the page gives no sign that test tables exist.

@@ -41,6 +41,7 @@ export function attachSockets(io, store) {
   }
 
   io.on("connection", (socket) => {
+    let mode;
     let joined = null; // { roomId, memberId, isHost }
 
     // The handler returns an object for the client, and `error` in it reports a refusal.
@@ -86,7 +87,7 @@ export function attachSockets(io, store) {
         driveBots(room.game, room.bots);
         await store.saveGame(roomId, room.game);
       }
-      await store.removeMember(roomId, memberId);
+      await store.removeMember(roomId, room.looks, memberId);
       return null;
     }
 
@@ -96,13 +97,35 @@ export function attachSockets(io, store) {
     // A phone that wakes up uses this to find a dead connection.
     on("hi", () => ({ ok: true }));
 
+    on("watch", async (payload) => {
+      if (mode) return { error: "already connected to a table" };
+      mode = "watch";
+      const roomId = text(payload.roomId).toUpperCase();
+      return store.withLock(roomId, async () => {
+        const room = await store.loadRoom(roomId);
+        if (!room) {
+          mode = null;
+          return { error: "room not found" };
+        }
+        socket.join(roomId);
+        socket.emit("state", publicState(roomId, room));
+        return { ok: true };
+      });
+    });
+
     on("join", async (payload) => {
+      if (mode === "watch") return { error: "watch only" };
+      mode = "join";
       const roomId = text(payload.roomId).toUpperCase();
       const seat = await store.withLock(roomId, async () => {
         const room = await store.loadRoom(roomId);
         if (!room) return null;
-        const memberId = findSeat(room, payload) ?? crypto.randomUUID();
-        await store.saveMember(roomId, memberId, cleanName(payload.name, room.members[memberId] ?? "Stranger"));
+        const claim = payload.claimMayor === true;
+        if (claim && room.meta.hostId) return { error: "mayor already seated" };
+        const memberId = claim ? crypto.randomUUID() : findSeat(room, payload) ?? crypto.randomUUID();
+        const name = cleanName(payload.name, room.members[memberId] ?? "Stranger");
+        const hostToken = await store.saveMember(roomId, room.looks, memberId, name, claim);
+        if (claim) return { memberId, isHost: true, hostToken };
         const isHost = memberId === room.meta.hostId;
         const seatToken = isHost
           ? undefined
@@ -110,6 +133,8 @@ export function attachSockets(io, store) {
         return { memberId, isHost, seatToken };
       });
       if (!seat) return { error: "room not found" };
+
+      if (seat.error) return seat;
 
       if (joined) {
         socket.leave(joined.roomId);
@@ -154,7 +179,7 @@ export function attachSockets(io, store) {
         { length: Math.min(wanted, free) },
         (_, i) => `Bot ${room.bots.size + i + 1}`
       );
-      await store.addBots(roomId, names);
+      await store.addBots(roomId, room.looks, names);
       return null;
     });
 

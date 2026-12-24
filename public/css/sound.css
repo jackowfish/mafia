@@ -1,0 +1,39 @@
+#tv-sound {
+  position: fixed;
+  z-index: 8;
+  left: calc(50% + min(26.5vw, 47.1vh));
+  top: calc(50% - min(23.75vw, 42.22vh));
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 0.18em;
+  font-size: clamp(14px, min(1.4vw, 2.49vh), 42px);
+  width: min(8.4vw, 14.9vh);
+}
+#tv-sound button {
+  background: var(--color-saloon);
+  border: 2px solid var(--color-brass);
+  color: var(--color-sun);
+  padding: 0.16em 0.29em;
+  line-height: 1;
+  border-radius: 0.22em;
+  min-height: 32px;
+  min-width: 0;
+  width: 100%;
+}
+#tv-sound input {
+  width: 95%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  accent-color: var(--color-sun);
+  box-shadow: none;
+  cursor: pointer;
+}
+#tv-sound :focus-visible { outline: 2px solid var(--color-ice); }
+#tv-sound[hidden] { display: none; }
+@media (max-width: 740px), (max-height: 420px) {
+  #tv-sound { width: 9vw; font-size: 1.65vw; gap: 0; }
+  #tv-sound button { min-height: 0; padding: 0.1em; }
+}

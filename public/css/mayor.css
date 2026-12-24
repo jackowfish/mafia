@@ -3,6 +3,8 @@
 }
 body:has([data-screen="mayor"]:not([hidden]))::before {
   background-size: 100% 100%;
+  background-position: center -12dvh;
+  background-repeat: no-repeat;
 }
 body:has([data-screen="mayor"][data-sky="day"]:not([hidden])) { --street: url("/art/day-controls.png"); }
 body:has([data-screen="mayor"][data-sky="moon"]:not([hidden])) { --street: url("/art/moon-controls.png"); }
@@ -45,7 +47,7 @@ body:has([data-screen="mayor"][data-sky="dusk"]:not([hidden])) { --street: url("
     & div:first-of-type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
   & .badge { width: 46px; }
-  & .office { flex: 1; font-size: 26px; color: var(--gold); text-align: center; }
+  & .office { flex: 1; white-space: nowrap; font-size: 26px; color: var(--gold); text-align: center; }
   & .board, & footer {
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -53,12 +55,13 @@ body:has([data-screen="mayor"][data-sky="dusk"]:not([hidden])) { --street: url("
   }
   & .board {
     flex: 1 1 auto;
+    overflow-x: hidden;
     display: flex;
     flex-direction: column;
     gap: 12px;
     padding: 0 2px 7px;
     & > * { flex: none; }
-    & > h2 { padding: 7px; font-size: clamp(38px, 12vw, 48px); }
+    & > h2 { color: var(--gold); padding: 7px; font-size: clamp(38px, 12vw, 48px); }
   }
   & .hint { background: var(--plum); padding: 8px; }
   & .pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; }
@@ -90,13 +93,13 @@ body:has([data-screen="mayor"][data-sky="dusk"]:not([hidden])) { --street: url("
     & input { flex: 0 1 30%; text-align: center; min-height: 48px; padding: 0; }
   }
   & footer { flex: none; padding: 4px 2px 6px; }
-  & .summary { color: var(--cyan); padding: 14px 2px; }
+  & .summary { color: var(--cyan); padding: 14px 2px; background: var(--panel); border-radius: 10px; }
   & .roster {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     max-height: min(22dvh, 204px);
-    & .panel { background: var(--plum); padding: 6px 1px; }
+    & .panel { align-self: start; background: var(--plum); padding: 6px 1px; }
     & .panel:has(.Dead) { background: var(--panel); }
     & .panel div { font-size: 21px; color: var(--cyan); margin-top: 3px; }
     & .panel .Dead { color: var(--pink); }
@@ -110,13 +113,14 @@ body:has([data-screen="mayor"][data-sky="dusk"]:not([hidden])) { --street: url("
     padding: 14px 10px;
     margin-top: 5px;
     gap: 12px;
-    & .rank { color: var(--red); background: var(--color-ivory); padding: 10px 2px; border-radius: 9px; }
+    & .rank { color: var(--red); background: var(--color-ivory); padding: 16px 2px; border-radius: 9px; }
     & p { grid-column: 1/-1; font-size: 24px; color: var(--gold); }
     & [aria-pressed=true] { background: var(--cyan); }
   }
   & .hands { gap: 9px 8px; }
   & .paper {
     display: grid;
+    min-height: 104px;
     grid-template-columns: 39% minmax(0,1fr);
     gap: 2px;
     padding: 5px;
@@ -148,15 +152,15 @@ body:has([data-screen="mayor"][data-sky="dusk"]:not([hidden])) { --street: url("
     & img { width: 12%; }
   }
   & .poster {
-    margin: 12px 4px;
+    margin: 4px 6px;
     border: 3px solid currentColor;
     color: var(--gold);
     transform: rotate(-2deg);
-    padding: 8px;
-    & img { width: 42%; }
+    padding: 6px;
+    & img { width: min(39%, 13.6dvh); }
     & > div { flex: 1; color: var(--color-ivory); }
-    & h2 { margin-bottom: 8px; font-size: 44px; }
-    & .hint { margin-top: 10px; }
+    & h2 { font-size: 44px; }
+    & .hint { padding: 5px; margin-top: 5px; }
     &:last-child { transform: rotate(2deg); }
     &:last-child, &:last-child h2 { color: var(--cyan); }
   }
@@ -168,14 +172,28 @@ body:has([data-screen="mayor"][data-sky="dusk"]:not([hidden])) { --street: url("
     & img { width: 21%; }
   }
   & .winner, & .note {
-    margin: auto 6px;
+    margin: auto 14px;
     font-size: 30px;
     & img { display: block; margin: 0 auto 28px; width: 80px; }
   }
   & .winner {
-    transform: rotate(-3deg);
+    transform: rotate(-2deg);
     background: linear-gradient(transparent, var(--panel));
     & img { width: min(70%, 28dvh); }
+  }
+  & .note { color: var(--gold); }
+  &[data-phase="runoff"] .deciding { padding: 10px; }
+  &[data-phase="runoff"] .candidates img { width: min(80%, 14dvh); }
+  &[data-phase="reveal"] .paper { min-height: 118px; }
+  &[data-phase="reveal"] .board { gap: 18px; }
+  &.long-names {
+    & .roster { grid-template-columns: repeat(2, minmax(0,1fr)); font-size: 19px; }
+    & .seats, & .hands { grid-template-columns: minmax(0,1fr); }
+    & .seat, & .paper, & .candidates .panel { font-size: 23px; }
+    & .paper { grid-template-columns: 24% minmax(0,1fr); }
+    & .seat img { width: 64px; }
+    & .poster { transform: none; }
+    & .poster h2, & .tally h2 { font-size: 27px; }
   }
   & dialog {
     width: min(88%, 350px);
@@ -194,6 +212,10 @@ body:has([data-screen="mayor"][data-sky="dusk"]:not([hidden])) { --street: url("
     & header { min-height: 48px; padding: 2px 6px; }
     & .badge { width: 34px; }
     & .office { font-size: 21px; }
+    & dialog img { width: 80px; }
+    & dialog h2 { font-size: 30px; margin: 0; }
+    & .note { padding: 10px; font-size: 25px; }
+    & .note img { width: 55px; margin-bottom: 10px; }
     & .summary { padding: 3px; font-size: 21px; }
     & .board > h2 { font-size: 35px; padding: 4px; }
     & .hint { font-size: 21px; padding: 5px; }
@@ -204,24 +226,4 @@ body:has([data-screen="mayor"][data-sky="dusk"]:not([hidden])) { --street: url("
     & .poster h2 { font-size: 30px; }
     & .poster { margin-block: 4px; }
   }
-}
-
-[data-screen="mayor"] {
-  & .board > h2 { color: var(--gold); }
-  & .board { overflow-x: hidden; }
-  & .roster .panel { align-self: start; }
-  & .poster { margin-block: 6px; }
-  & .poster img { width: min(39%, 14dvh); }
-  & .summary { background: var(--panel); box-shadow: 0 5px #0f081ebe; border-radius: 10px; }
-  & .paper { min-height: 104px; }
-  & .rule .rank { padding-block: 16px; }
-  & .note { color: var(--gold); }
-  &[data-phase="runoff"] .deciding { padding: 10px; }
-  &[data-phase="runoff"] .candidates img { width: min(80%, 13dvh); }
-  &[data-phase="trial"] .poster { padding: 6px; }
-  &[data-phase="trial"] .poster .hint { padding: 5px; margin-top: 5px; }
-  &[data-phase="trial"] .poster h2 { margin: 0; }
-  &[data-phase="winner"] .winner { margin-inline: 12px; }
-  &[data-phase="reveal"] .paper { min-height: 118px; }
-  &[data-phase="reveal"] .board { gap: 18px; }
 }

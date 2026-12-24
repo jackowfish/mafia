@@ -8,9 +8,9 @@ const rules = [
 const polls = {
   nominating: ["Nominations", "Close nominations", "closeNominations"],
   runoff: ["Runoff", "Close runoff", "closeRunoff"],
-  verdict: ["Voting", "Close voting", "closeVote"],
+  verdict: ["Who hangs?", "Close voting", "closeVote"],
 };
-const roles = { town: "Townsperson", angel: "Angel", sheriff: "Sheriff", mafia: "Mafia" };
+const privatePages = ["ledger", "note", "ballot"];
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 const box = (style, ...items) => el("div", style, ...items);
 const hint = text => el("p", "hint panel", text);
@@ -34,7 +34,7 @@ function cards(s, hands) {
     const hand = hands[m.id];
     if (!hand) continue;
     const rank = box(hand.red ? "red" : "", hand.rank + hand.suit);
-    const status = roles[hand.role] + " · " + (m.alive ? "Alive" : "Dead");
+    const status = hand.title + " · " + (m.alive ? "Alive" : "Dead");
     grid.append(box("paper panel", portrait(m, "bust"), box("", m.name, rank),
       box(hand.role === "mafia" ? "strip mafia" : "strip", status)));
   }
@@ -72,7 +72,6 @@ function poll(s) {
   if (r) {
     if (r.attempt > 1) content.push(hint("Another full tie means a random draw."));
     content.push(candidates(s, r.candidates));
-
   } else if (s.accused) {
     content.push(candidates(s, s.accused.map(a => a.id)));
   } else {
@@ -83,10 +82,10 @@ function poll(s) {
       chip.alt = "";
       chips.append(chip);
     }
-    content.push(box("waiting panel", chips, "Waiting for " + plural(total - count, "player")));
+    content.push(box("waiting panel", chips, "Waiting for nominations"));
   }
   content.push(box("deciding panel", "Deciding · " + waiting.map(m => m.name).join(", ")));
-  return { content, count };
+  return content;
 }
 
 function trial(s) {
@@ -117,13 +116,19 @@ function mount(root, signal) {
   const identity = button("", menu, "identity");
   identity.setAttribute("aria-haspopup", "dialog");
   const code = button("", async () => {
+    conceal();
     await actions.copyLink();
     code.textContent = "Copied";
     clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => { code.textContent = s.roomId; }, 1400);
+    copyTimer = setTimeout(() => { code.textContent = s.roomId; copyTimer = null; }, 1400);
   });
   code.setAttribute("aria-label", "Copy link");
   const header = el("header", "panel", identity, code);
+  const ledger = button("Show ledger", () => show("ledger"));
+  const deaths = button("Mark deaths", () => show("night"));
+  const done = primary("Done", () => show());
+  const deal = primary("Deal", () => send("deal"));
+  const nominations = primary("Open nominations", () => send("openNominations"));
   const body = box("board");
   const seats = box("pairs seats");
   const controls = box("controls");
@@ -135,7 +140,7 @@ function mount(root, signal) {
     if (count.reportValidity()) send("addBots", { count: count.value });
   }));
   count.required = true;
-  root.className = "desk";
+  root.className = "";
   root.replaceChildren(header, body, controls, footer, dialog);
   let s, secret, actions, page, phase, copyTimer, privacyTimer, removing;
   let pending = false;
@@ -169,6 +174,7 @@ function mount(root, signal) {
   }
 
   function menu() {
+    conceal();
     const items = [el("h2", "", actions.me.name), button("Copy link", () => { close(); code.click(); })];
     if (!s.round) items.push(button("Rename", () => { close(); actions.rename(); }));
     if (s.phase === "table" || s.phase === "reveal") {
@@ -188,33 +194,37 @@ function mount(root, signal) {
   function show(next = "") {
     close();
     page = next;
+    if (privatePages.includes(page) && (document.hidden || connection?.hidden === false)) page = "";
     body.replaceChildren();
     controls.replaceChildren();
     footer.replaceChildren();
+    mountControls();
     paint();
     body.scrollTop = footer.scrollTop = 0;
     resetPrivacy();
   }
 
   function conceal() {
-    if (["ledger", "note", "ballot"].includes(page)) show();
+    if (privatePages.includes(page)) show();
   }
 
   function resetPrivacy() {
     clearTimeout(privacyTimer);
-    if (["ledger", "note", "ballot"].includes(page)) privacyTimer = setTimeout(conceal, 30000);
+    if (privatePages.includes(page)) privacyTimer = setTimeout(conceal, 30000);
   }
 
-  for (const event of ["pagehide", "blur", "offline", "visibilitychange"]) {
+  document.addEventListener("visibilitychange", conceal, { signal });
+  for (const event of ["pagehide", "blur", "offline"]) {
     window.addEventListener(event, conceal, { signal });
   }
   for (const event of ["pointerdown", "scroll", "keydown"]) {
     root.addEventListener(event, resetPrivacy, { signal, capture: true });
   }
+  const connection = document.getElementById("connNote");
   const offline = new MutationObserver(() => {
-    if (!document.getElementById("connNote").hidden) conceal();
+    if (!connection.hidden) conceal();
   });
-  offline.observe(document.getElementById("connNote"), { attributes: true, attributeFilter: ["hidden"] });
+  if (connection) offline.observe(connection, { attributes: true, attributeFilter: ["hidden"] });
   signal.addEventListener("abort", () => {
     offline.disconnect();
     clearTimeout(privacyTimer);
@@ -237,6 +247,9 @@ function mount(root, signal) {
         seats.append(seat);
         if (live && !member(actions.previous, m.id)) effects.punch(seat);
       }
+      if (live && member(actions.previous, m.id)?.alive && !m.alive) {
+        effects.pose(seat, ["none", "translateY(5px)", "none"], 235);
+      }
       const label = lobby ? "Remove" : m.alive ? "Mark dead" : "Revive";
       seat.replaceChildren(portrait(m), box("", m.name, box("verb", label)));
       seat.classList.toggle("lost", !m.alive);
@@ -251,116 +264,118 @@ function mount(root, signal) {
     }
   }
 
-  function paint(live = false) {
-    const lobby = !s.round;
-    const win = s.phase !== "reveal" && s.winner;
-    const sky = page === "ledger" || page === "note" || s.phase === "table" && !win ? "moon"
-      : win === "mafia" || !win && ["trial", "verdict", "results"].includes(s.phase) ? "dusk" : "day";
-    root.dataset.sky = sky;
-    root.dataset.phase = page || (win ? "winner" : s.phase);
-    identity.replaceChildren(badge(), box("", actions.me.name), box("office", "Mayor"));
-    if (!copyTimer || code.textContent !== "Copied") code.textContent = s.roomId;
-    const ledger = button("Show ledger", () => show("ledger"));
-    const nominations = primary("Open nominations", () => send("openNominations"));
-    const living = seated(s).filter(m => m.alive).length;
-    nominations.disabled = living < 3;
-    const ballot = button("Show ballot", () => show("ballot"));
-    const deaths = button("Mark deaths", () => show("night"));
-    const done = primary("Done", () => show());
-    const limit = limits(s);
-    let content = [], buttons = [], summary = "", showRoster = true;
+  function view() {
+    if (page) return page;
+    if (s.phase === "reveal") return "reveal";
+    return s.winner ? "winner" : s.phase;
+  }
 
-    if (page === "rules") {
-      if (!body.childElementCount) {
-        body.append(heading("Roles"), hint("Changes apply at the next deal."));
-        for (const [key, rank, role, text] of rules) {
-          const toggle = button("", () => send("settings", { settings: { [key]: !s.settings[key] } }));
-          toggle.setAttribute("aria-label", role);
-          body.append(box("rule panel", box("rank", rank), role, toggle, el("p", "", text)));
-        }
-      }
-      rules.forEach(([key], i) => {
-        const toggle = body.querySelectorAll("button")[i];
-        toggle.setAttribute("aria-pressed", s.settings[key]);
-        toggle.textContent = s.settings[key] ? "On" : "Off";
-      });
-      buttons = [done];
-    } else if (page === "ledger") {
-      content = [heading("Private ledger"), cards(s, secret.allCards)];
-      buttons = [primary("Hide ledger", () => show()), button("Private note", () => show("note"))];
-      showRoster = false;
-    } else if (page === "note") {
-      content = [heading("Private note"), hint("Only you can see this."), box("note panel", badge(),
-        secret.mayorNote ? "The Angel is alive, so Mafia hasn't won yet." : "No note.")];
-      buttons = [primary("Hide note", () => show()), ledger];
-    } else if (page === "ballot") {
-      content = results(s, secret.ballot);
-      buttons = [primary("Hide ballot", () => show()), ledger];
-    } else if (page === "manage") {
-      updateSeats(true, live);
-      if (!body.childElementCount) body.append(heading("Manage seats"), hint("Tap a seat to remove a player."), seats);
-      buttons = [done];
-      showRoster = false;
-    } else if (s.phase === "reveal") {
-      content = [heading(winText(s)), cards(s, s.allCards)];
-      const deal = primary("Next round", () => send("deal"));
-      deal.disabled = !!limit;
-      buttons = [deal, button("Manage seats", () => show("manage"))];
-      summary = limit;
-      showRoster = false;
-    } else if (page === "night" || !win && (lobby || s.phase === "table")) {
-      updateSeats(lobby, live);
-      const n = players(s).length;
-      const title = lobby ? plural(n, "player") : "Night and discussion";
-      const help = lobby ? n ? "Tap a seat to remove a player." : "Share the table code."
-        : living < 3 ? "Nominations need 3 living players." : "Lead the night and discussion, then open nominations.";
-      if (!body.childElementCount) body.append(heading(title), hint(help), seats);
-      body.firstChild.textContent = title;
-      body.children[1].textContent = help;
-      if (lobby) {
-        const deal = primary("Deal", () => send("deal"));
-        deal.disabled = !!limit;
-        buttons = [button("Roles", () => show("rules")), deal];
-        summary = s.roomId + " · " + (limit || "Ready to deal");
-      } else {
-        buttons = page ? [done] : [ledger, nominations];
-        summary = living + " alive · " + s.mafiaCount + " Mafia dealt";
-      }
-      showRoster = false;
-    } else if (win) {
-      content = [box("winner panel", badge(), el("h2", "", winText(s)))];
-      if (s.verdict?.condemnedId) content.push(hint(nameOf(s, s.verdict.condemnedId) + " hangs"));
-      buttons = [primary("Reveal cards", reveal), box("pair", deaths, s.verdict ? ballot : ledger)];
-    } else if (polls[s.phase]) {
-      const [, label, event] = polls[s.phase];
-      const view = poll(s);
-      content = view.content;
-      const question = s.phase === "verdict" ? "Close voting early to skip missing votes?"
+  function mountControls() {
+    const screen = view();
+    root.dataset.phase = screen;
+    if (["ledger", "note", "table", "night"].includes(screen)) root.dataset.sky = "moon";
+    else if (["trial", "verdict", "results", "ballot"].includes(screen) || s.winner === "mafia") root.dataset.sky = "dusk";
+    else root.dataset.sky = "day";
+
+    if (s.isTest && ["lobby", "manage"].includes(screen)) controls.append(bots);
+    if (screen === "lobby") {
+      deal.textContent = "Deal";
+      controls.append(button("Roles", () => show("rules")), deal);
+    } else if (screen === "ledger") {
+      const note = button("Private note", () => show("note"));
+      const ballot = button("Show ballot", () => show("ballot"));
+      controls.append(primary("Hide ledger", () => show()), s.verdict ? box("pair", note, ballot) : note);
+    } else if (screen === "ballot" || screen === "note") {
+      controls.append(primary("Hide " + screen, () => show()), ledger);
+    } else if (screen === "table") {
+      controls.append(ledger, nominations);
+    } else if (polls[screen]) {
+      const [, label, event] = polls[screen];
+      const question = screen === "verdict" ? "Close voting early to skip missing votes?"
         : label + " early and skip missing picks?";
-      const early = primary(label, () => confirmAction(question, label, event));
-      early.disabled = !view.count;
-      buttons = [hint("Closes when everyone submits."), early, ledger];
-    } else if (s.phase === "trial") {
-      content = trial(s);
-      buttons = [primary("Open voting", () => send("callVote")), ledger];
-    } else if (s.phase === "results") {
-      content = results(s);
-      buttons = [box("pair", ballot, ledger), deaths, nominations];
+      controls.append(hint("Closes when everyone submits."),
+        primary(label, () => confirmAction(question, label, event)), ledger);
+    } else if (screen === "trial") {
+      controls.append(primary("Open voting", () => send("callVote")), ledger);
+    } else if (screen === "results") {
       if (s.verdict.hung) {
-        nominations.classList.remove("advance");
-        nominations.onclick = () => confirmAction("Replace both accused?", "Open nominations", "openNominations");
-        buttons = [box("pair", ballot, ledger), primary("Revote", () => send("revote")), nominations];
+        controls.append(ledger, primary("Revote", () => send("revote")), button("Open nominations", () =>
+          confirmAction("Replace both accused?", "Open nominations", "openNominations")));
+      } else controls.append(box("pair", deaths, ledger), nominations);
+    } else if (screen === "winner") {
+      controls.append(primary("Reveal cards", reveal), box("pair", deaths, ledger));
+    } else if (screen === "reveal") {
+      deal.textContent = "Next round";
+      controls.append(deal, button("Manage seats", () => show("manage")));
+    } else controls.append(done);
+  }
+
+  function settings() {
+    if (!body.childElementCount) {
+      body.append(heading("Roles"), hint("Changes apply at the next deal."));
+      for (const [key, rank, role, text] of rules) {
+        const toggle = button("", () => send("settings", { settings: { [key]: !s.settings[key] } }));
+        toggle.setAttribute("aria-label", role);
+        body.append(box("rule panel", box("rank", rank), role, toggle, el("p", "", text)));
       }
     }
-    if (content.length) body.replaceChildren(...content);
-    if (s.isTest && (lobby && !page || page === "manage")) buttons.unshift(bots);
-    if (!controls.childElementCount) controls.append(...buttons);
-    else buttons.forEach((node, index) => {
-      if (node.matches("button")) controls.children[index].disabled = node.disabled;
+    body.querySelectorAll("button").forEach((toggle, i) => {
+      const enabled = s.settings[rules[i][0]];
+      toggle.setAttribute("aria-pressed", enabled);
+      toggle.textContent = enabled ? "On" : "Off";
     });
-    footer.className = showRoster ? "roster" : "summary";
-    footer.replaceChildren(...(showRoster ? roster(s) : [summary]));
-    footer.hidden = !showRoster && !summary;
+  }
+
+  function paint(live = false) {
+    identity.replaceChildren(badge(), box("", actions.me.name), box("office", "Mayor"));
+    if (!copyTimer) code.textContent = s.roomId;
+    const screen = view();
+    root.classList.toggle("long-names", players(s).some(m => m.name.length > 12));
+    const living = seated(s).filter(m => m.alive).length;
+    const limit = limits(s);
+    deal.disabled = !!limit;
+    nominations.disabled = living < 3;
+    let summary = null;
+    if (screen === "rules") {
+      settings();
+    } else if (screen === "ledger") {
+      body.replaceChildren(heading("Private ledger"), cards(s, secret.allCards));
+      summary = "";
+    } else if (screen === "note") {
+      body.replaceChildren(heading("Private note"), hint("Only you can see this."),
+        box("note panel", badge(), secret.mayorNote || "No note."));
+    } else if (screen === "reveal") {
+      body.replaceChildren(heading(winText(s)), cards(s, s.allCards));
+      summary = limit;
+    } else if (["lobby", "manage", "night", "table"].includes(screen)) {
+      const remove = screen === "lobby" || screen === "manage";
+      updateSeats(remove, live);
+      const n = players(s).length;
+      if (!body.childElementCount) body.append(heading(""), hint(""), seats);
+      if (remove) {
+        body.firstChild.textContent = screen === "manage" ? "Manage seats" : plural(n, "player");
+        body.children[1].textContent = n ? "Tap a seat to remove a player." : "Share the table code.";
+        summary = s.roomId + " · " + (limit || "Ready to deal");
+      } else {
+        body.firstChild.textContent = "Night and discussion";
+        body.children[1].textContent = living < 3 ? "Nominations need 3 living players."
+          : "Lead the night and discussion, then open nominations.";
+        summary = living + " alive · " + s.mafiaCount + " Mafia dealt";
+      }
+    } else if (screen === "winner") {
+      body.replaceChildren(box("winner panel", badge(), el("h2", "", winText(s))));
+      if (s.verdict?.condemnedId) body.append(hint(nameOf(s, s.verdict.condemnedId) + " hangs"));
+    } else if (polls[screen]) {
+      body.replaceChildren(...poll(s));
+      controls.querySelector(".advance").disabled = !(s.nomsIn ?? s.runoff?.picksIn ?? s.votesIn);
+    } else if (screen === "trial") {
+      body.replaceChildren(...trial(s));
+    } else if (screen === "results" || screen === "ballot") {
+      body.replaceChildren(...results(s, screen === "ballot" ? secret.ballot : null));
+    }
+    footer.className = summary === null ? "roster" : "summary";
+    footer.replaceChildren(...(summary === null ? roster(s) : [summary]));
+    footer.hidden = summary === "";
   }
 
   return (state, privateState, next) => {
@@ -373,12 +388,12 @@ function mount(root, signal) {
     if (phase !== key) {
       phase = key;
       show();
-      if (previous) effects.enter(body.querySelector("h2"), s.winner || s.phase);
+      if (previous) effects.enter(body.querySelector("h2"), view() === "winner" ? s.winner : s.phase);
     } else {
       if (!previous) conceal();
       if (removing && !member(s, removing)) close();
       paint(!!previous);
-      if (previous && polls[s.phase] && (s.nomsIn !== previous.nomsIn || s.votesIn !== previous.votesIn
+      if (previous && polls[view()] && (s.nomsIn !== previous.nomsIn || s.votesIn !== previous.votesIn
         || s.runoff?.picksIn !== previous.runoff?.picksIn)) effects.punch(body.querySelector(".hint"));
     }
   };

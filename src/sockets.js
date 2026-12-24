@@ -52,17 +52,17 @@ export function attachSockets(io, store) {
         reply(await handler(payload && typeof payload === "object" ? payload : {}));
       } catch (err) {
         console.error(`${event} failed:`, err);
-        reply({ error: "something went wrong" });
+        reply({ error: "Something went wrong. Try again." });
       }
     });
 
     const onRoom = (event, { hostOnly }, handler) => on(event, async (payload) => {
-      if (!joined) return { error: "not joined" };
-      if (hostOnly && !joined.isHost) return { error: "host only" };
+      if (!joined) return { error: "Join a table first." };
+      if (hostOnly && !joined.isHost) return { error: "Only the Mayor can do that." };
       const { roomId, memberId } = joined;
       const error = await store.withLock(roomId, async () => {
         const room = await store.loadRoom(roomId);
-        if (!room) return "room not found";
+        if (!room) return "Table not found. Check the code.";
         return handler(room, payload, { roomId, memberId });
       });
       if (error) return { error };
@@ -72,7 +72,7 @@ export function attachSockets(io, store) {
 
     const onGame = (event, options, action) =>
       onRoom(event, options, async (room, payload, { roomId, memberId }) => {
-        if (!room.game) return "no round in progress";
+        if (!room.game) return "No round in progress.";
         const error = action(room.game, payload, memberId);
         if (error) return error;
         driveBots(room.game, room.bots);
@@ -98,14 +98,14 @@ export function attachSockets(io, store) {
     on("hi", () => ({ ok: true }));
 
     on("watch", async (payload) => {
-      if (mode) return { error: "already connected to a table" };
+      if (mode) return { error: "Already connected to a table." };
       mode = "watch";
       const roomId = text(payload.roomId).toUpperCase();
       return store.withLock(roomId, async () => {
         const room = await store.loadRoom(roomId);
         if (!room) {
           mode = null;
-          return { error: "room not found" };
+          return { error: "Table not found. Check the code." };
         }
         socket.join(roomId);
         socket.emit("state", publicState(roomId, room));
@@ -114,14 +114,14 @@ export function attachSockets(io, store) {
     });
 
     on("join", async (payload) => {
-      if (mode === "watch") return { error: "watch only" };
+      if (mode === "watch") return { error: "Join on your phone." };
       mode = "join";
       const roomId = text(payload.roomId).toUpperCase();
       const seat = await store.withLock(roomId, async () => {
         const room = await store.loadRoom(roomId);
         if (!room) return null;
         const claim = payload.claimMayor === true;
-        if (claim && room.meta.hostId) return { error: "mayor already seated" };
+        if (claim && room.meta.hostId) return { error: "This table already has a Mayor." };
         const memberId = claim ? crypto.randomUUID() : findSeat(room, payload) ?? crypto.randomUUID();
         const name = cleanName(payload.name, room.members[memberId] ?? "Stranger");
         const hostToken = await store.saveMember(roomId, room.looks, memberId, name, claim);
@@ -132,7 +132,7 @@ export function attachSockets(io, store) {
           : room.seats[memberId] ?? await store.issueSeatToken(roomId, memberId);
         return { memberId, isHost, seatToken };
       });
-      if (!seat) return { error: "room not found" };
+      if (!seat) return { error: "Table not found. Check the code." };
 
       if (seat.error) return seat;
 
@@ -150,8 +150,8 @@ export function attachSockets(io, store) {
       const playerIds = Object.keys(room.members).filter((id) => id !== room.meta.hostId);
       const min = game.minPlayersFor(room.settings);
       const max = game.maxPlayersFor(room.settings);
-      if (playerIds.length < min) return `need at least ${min} players besides the mayor`;
-      if (playerIds.length > max) return `too many players - the deck holds ${max}`;
+      if (playerIds.length < min) return `Need ${min} players plus the Mayor.`;
+      if (playerIds.length > max) return `Too many players. Limit ${max}.`;
       await store.saveGame(roomId, game.newRound(playerIds, room.settings, room.game));
       return null;
     });
@@ -170,10 +170,10 @@ export function attachSockets(io, store) {
     onGame("vote", ANYONE, (g, { accusedId }, me) => game.vote(g, me, accusedId));
 
     onRoom("addBots", HOST, async (room, { count }, { roomId }) => {
-      if (!room.isTest) return "test players are only for test tables";
+      if (!room.isTest) return "Bots need a test table.";
       const max = game.maxPlayersFor(room.settings);
       const free = max - (Object.keys(room.members).length - 1);
-      if (free <= 0) return `the deck is full (max ${max} players)`;
+      if (free <= 0) return `Table full. Limit ${max} players.`;
       const wanted = Math.max(1, Math.min(MAX_BOTS_PER_CALL, Math.floor(Number(count)) || 1));
       const names = Array.from(
         { length: Math.min(wanted, free) },
@@ -185,12 +185,12 @@ export function attachSockets(io, store) {
 
     onRoom("leave", ANYONE, (room, _payload, { roomId, memberId }) =>
       memberId === room.meta.hostId
-        ? "the mayor can't leave their own table"
+        ? "The Mayor can't leave the table."
         : removeMember(room, roomId, memberId));
 
     onRoom("dropMember", HOST, async (room, { memberId }, { roomId }) => {
-      if (memberId === room.meta.hostId) return "you can't drop yourself";
-      if (!Object.hasOwn(room.members, memberId)) return "no such player";
+      if (memberId === room.meta.hostId) return "You can't remove yourself.";
+      if (!Object.hasOwn(room.members, memberId)) return "Player not found.";
       const error = await removeMember(room, roomId, memberId);
       if (error) return error;
       io.to(memberChannel(roomId, memberId)).emit("kicked");

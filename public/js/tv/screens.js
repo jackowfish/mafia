@@ -81,7 +81,14 @@ const box = (cls, ...children) => el("div", cls, ...children);
 const sign = (...children) => box("sign", ...children);
 const label = text => el("span", "label", text);
 const count = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
-const roles = { town: "Townsperson", mafia: "Mafia", sheriff: "Sheriff", angel: "Angel" };
+
+function playerName(name) {
+  const chars = Array.from(name);
+  if (chars.length <= 8) return label(name);
+  const node = el("span", "label long", label(chars.slice(0, -2).join("")), chars.slice(-2).join(""));
+  node.title = name;
+  return node;
+}
 
 function art(name, cls = "") {
   const img = el("img", cls);
@@ -116,13 +123,14 @@ function progress(s, scene, n) {
     case "trial": return "Trial";
     case "verdict": return s.votesIn + "/" + s.votersTotal + " jury votes";
     case "hung": return "Hung jury";
-    case "results": return "Results";
+    case "results": return s.drawnByLot ? "A random draw broke the tie." : "Results";
     case "reveal": return "Cards revealed";
     default: return "Game over";
   }
 }
 
 function status(s, m, scene) {
+  if (s.round && !m.inRound) return "Watching";
   if (!m.alive) return "Dead";
   if (scene === "lobby") return m.isBot ? "Bot" : "Seated";
   if (["trial", "verdict", "hung"].includes(scene) && s.accused.some(a => a.id === m.id)) return "Accused";
@@ -140,8 +148,8 @@ function roster(s, players, scene) {
   if (!large && n > 8) seats.classList.add("compact");
   for (const m of players) {
     const tag = status(s, m, scene);
-    const seat = box("seat", large || n <= 8 ? portrait(m, large ? "bust" : "seat") : null,
-      label(m.name), el("small", tag, tag));
+    const seat = box(m.inRound || !s.round ? "seat" : "seat watching", large || n <= 8 ? portrait(m, large ? "bust" : "seat") : null,
+      playerName(m.name), el("small", tag, tag));
     seat.dataset.id = m.id;
     seats.append(seat);
   }
@@ -158,15 +166,17 @@ function lobby(s, n) {
 
 function poster(s, id, caption) {
   const m = s.members.find(member => member.id === id);
-  return box("poster", label(nameOf(s, id)), m ? portrait(m, "bust") : box("portrait"), el("small", "", caption));
+  return box("poster", playerName(nameOf(s, id)), m ? portrait(m, "bust") : box("portrait"), el("small", "", caption));
 }
 
 function showdown(s, scene) {
   const r = s.runoff;
   let title, hint, posters;
   if (r) {
-    title = r.locked.length ? [label(nameOf(s, r.locked[0])), "+ who?"] : ["Runoff"];
-    hint = r.attempt > 1 ? "If all tie again, we draw at random." : "Pick " + r.seats;
+    title = r.locked.length ? [playerName(nameOf(s, r.locked[0])), "+ who?"] : ["Runoff"];
+    hint = "Pick " + r.seats;
+    const names = r.candidates.map(id => nameOf(s, id)).join(" or ");
+    if (r.candidates.length === 2 && names.length <= 26) hint += " from " + names;
     posters = r.candidates.map(id => poster(s, id, "Tied"));
   } else {
     posters = s.accused.map(({ id, count: n }) => poster(s, id,
@@ -176,41 +186,42 @@ function showdown(s, scene) {
       title = [votes + " to " + votes, "Tie"];
       hint = "Nobody hangs";
     } else if (scene === "trial") {
-      title = ["Speak", "up"];
-      hint = "Each accused player speaks.";
+      title = ["Each accused", "player speaks."];
+      hint = null;
     } else {
-      title = ["Voting"];
+      title = ["Who", "hangs?"];
       hint = "Vote on your phone";
     }
   }
-  const center = box("center", el("h2", "", ...title.map(line => box("", line))), sign(hint));
+  const center = box("center", el("h2", "", ...title.map(line => box("", line))), hint ? sign(hint) : null);
+  const warning = r?.attempt > 1 ? sign("If all tie again, we draw at random.") : null;
+  if (warning) center.append(warning);
   if (s.drawnByLot) center.append(sign("A random draw broke the tie."));
   if (posters.length === 2) return box("duel " + scene, posters[0], center, posters[1]);
   const group = box("group", ...posters);
   const cols = Math.ceil(Math.sqrt(posters.length * 3));
   group.style.setProperty("--cols", cols);
   group.style.setProperty("--rows", Math.ceil(posters.length / cols));
-  return box("many", sign(...title, " · Pick " + r.seats), group, r.attempt > 1 ? sign(hint) : null);
+  return box("many", r.locked.length ? sign(...title, " · " + hint) : sign(hint), group, warning);
 }
 
 function results(s) {
   const { condemnedId, counts } = s.verdict;
-  const tally = s.accused.map(({ id }) => box("tally", label(nameOf(s, id)), count(counts[id], "vote")));
+  const tally = s.accused.map(({ id }) => box("tally", playerName(nameOf(s, id)), count(counts[id], "vote")));
   return box("results", box("swing", poster(s, condemnedId, count(counts[condemnedId], "vote"))),
-    box("sentence", sign(label(nameOf(s, condemnedId)), "hangs"), sign(...tally),
-      s.drawnByLot ? sign("A random draw broke the tie.") : null));
+    box("sentence", sign(playerName(nameOf(s, condemnedId)), "hangs"), sign(...tally)));
 }
 
 function reveal(s, players) {
-  const wall = box("wall");
-  const cols = Math.max(3, Math.ceil(Math.sqrt(players.length * 2)));
+  const wall = box(players.length <= 4 ? "wall short" : "wall");
+  const cols = players.length <= 4 ? 2 : players.length <= 6 ? 3 : Math.ceil(Math.sqrt(players.length * 2));
   wall.style.setProperty("--cols", cols);
   wall.style.setProperty("--rows", Math.ceil(players.length / cols));
   for (const m of players) {
     const hand = s.allCards[m.id];
     const pip = el("span", hand.red ? "red" : "", hand.rank + hand.suit);
-    const face = box("face", box("rank", pip, label(m.name)), portrait(m, "bust"),
-      el("small", "", roles[hand.role]));
+    const face = box("face", box("rank", pip, playerName(m.name)), portrait(m, "bust"),
+      el("small", "", hand.title));
     face.setAttribute("aria-label", hand.title + " " + hand.rank + hand.suit + " " + m.name);
     const back = art("card-back", "back");
     back.alt = "Face down";
@@ -224,7 +235,7 @@ function stage(s, players, scene) {
     case "lobby": return lobby(s, players.length);
     case "table": return box("night", art("card-back", "deck"), el("h2", "", "Night and discussion"),
       art("silver", "star"), sign(label((s.members.find(m => m.isHost)?.name ?? "The Mayor") + " runs the night.")));
-    case "nominating": return box("point", sign("Nominate 2 players"), sign("Pick two other living players on your phone"));
+    case "nominating": return box("point", sign("Nominate 2 players"), sign("On your phone"));
     case "results": return results(s);
     case "mafia":
     case "town": return box("win " + scene, art(scene === "town" ? "badge" : "silver", "star"),
@@ -235,7 +246,7 @@ function stage(s, players, scene) {
 }
 
 function board(s, scene) {
-  const players = s.members.filter(m => s.round ? m.inRound : !m.isHost);
+  const players = s.members.filter(m => !m.isHost && (scene !== "reveal" || m.inRound));
   const counter = sign(label(progress(s, scene, players.length)));
   if (scene === "verdict" && s.votersTotal <= 6) {
     counter.append(box("chips", ...Array.from({ length: s.votersTotal }, (_, i) =>
@@ -265,13 +276,13 @@ function changePhase(t, view, s, scene, previous) {
     case "table": {
       t.enter(view.querySelector("h2"), "night");
       if (s.round === previous.round || t.reduced) break;
-      const cards = Array.from(view.querySelectorAll(".seat"), seat => {
+      const cards = Array.from(view.querySelectorAll(".seat:not(.watching)"), seat => {
         const card = art("card-back", "dealt");
-        seat.append(card);
+        seat.append(box("flight", card));
         return card;
       });
       deal(t, view.querySelector(".deck"), cards);
-      cards.forEach(card => fadeOut(t, card, 850, 170));
+      cards.forEach(card => fadeOut(t, card.parentNode, 850, 170));
       break;
     }
     case "nominating":
@@ -310,8 +321,13 @@ function changePhase(t, view, s, scene, previous) {
 function updateCount(t, view, s, previous) {
   const counter = view.querySelector("header .label");
   if (s.votesIn > previous.votesIn) {
-    const chip = view.querySelectorAll(".paid")[s.votesIn - 1];
-    if (chip) t.pose(chip, ["translateY(400%) rotate(-120deg) scale(2)", "translateY(-10%)", "none"], 230);
+    let chip = view.querySelectorAll(".paid")[s.votesIn - 1];
+    if (!chip) {
+      chip = art("chip", "flying");
+      view.append(chip);
+      fadeOut(t, chip, 230);
+    }
+    t.pose(chip, ["translateY(400%) rotate(-120deg) scale(2)", "translateY(-10%)", "none"], 230);
     t.punch(counter, 100);
     t.cue("chip-landed", 190);
   }
@@ -342,7 +358,7 @@ function verdict(t, root, view, s, scene) {
   }
   sentence(t, result.querySelector(".poster"), result.querySelector(".sentence .sign"));
   if (!t.reduced) {
-    const suspense = box("suspense", sign("• • •"));
+    const suspense = box("suspense dusk", sign("• • •"));
     root.append(suspense);
     t.pose(suspense.firstChild, ["scale(.65)", "scale(1.15)"], 1020);
     fadeOut(t, suspense, 915, 105);
@@ -362,9 +378,10 @@ export function render(root, state, secret, { previous, signal, exit }) {
   root.querySelectorAll(":scope > :not(.stop)").forEach(node => node.remove());
   root.className = light(scene);
   root.append(view);
-  if (!previous) return;
+  if (!previous || !root.animate) return;
 
-  const t = effects = timeline(root);
+  const t = timeline(root);
+  effects = t;
   const before = sceneOf(previous);
   if (state.phase === "results" && previous.phase !== "results" && !state.verdict.hung) {
     verdict(t, root, view, state, scene);
@@ -375,7 +392,9 @@ export function render(root, state, secret, { previous, signal, exit }) {
     root.prepend(old);
     fadeOut(t, old, 0, 720);
   }
-  if (scene !== before || state.round !== previous.round || state.runoff?.attempt !== previous.runoff?.attempt) {
+  const runoffChanged = state.runoff && (state.runoff.attempt !== previous.runoff?.attempt ||
+    state.runoff.candidates.length !== previous.runoff?.candidates.length);
+  if (scene !== before || state.round !== previous.round || runoffChanged) {
     changePhase(t, view, state, scene, previous);
   } else {
     updateCount(t, view, state, previous);

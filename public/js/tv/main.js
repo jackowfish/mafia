@@ -76,9 +76,7 @@ function watch(roomId) {
       note.hidden = false;
       note.textContent = "Reconnecting…";
     },
-    onError(error) {
-      exit(error === "room not found" ? "Table not found. Check the code." : "Something went wrong. Try again.");
-    },
+    onError: exit,
   });
 }
 

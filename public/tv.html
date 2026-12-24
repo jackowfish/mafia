@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mafia TV</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/tv.css">
+</head>
+<body class="street crt">
+  <main class="screen">
+    <form id="start" class="panel stack">
+      <h1>MAFIA</h1>
+      <button id="open" type="button" class="btn primary">Open a table</button>
+      <input id="code" aria-label="Table code" placeholder="TABLE CODE" required maxlength="12">
+      <button class="btn">Watch a table</button>
+      <p id="error" role="alert"></p>
+    </form>
+    <article id="tv" hidden></article>
+  </main>
+  <div id="connNote" hidden>Reconnecting…</div>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/tv/main.js"></script>
+</body>
+</html>

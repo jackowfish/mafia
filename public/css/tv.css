@@ -1,0 +1,6 @@
+body { --street: url("/art/dusk-tv.png"); font-size: clamp(24px, 2.3vw, 48px); }
+.screen { max-width: 94vw; margin: 4vh auto; }
+#start { max-width: 14em; margin: 14vh auto; }
+#tv { background: #28162fe8; }
+#tv .grid { grid-template-columns: repeat(auto-fit,minmax(6em,1fr)); }
+#tv button { justify-self: center; }

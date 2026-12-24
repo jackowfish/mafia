@@ -26,6 +26,7 @@ export function createApp({ redisUrl, testPin }) {
 
   app.use(express.json());
   app.get("/health", (_req, res) => res.type("text/plain").send("ok"));
+  app.get("/tv", (_req, res) => res.sendFile("tv.html", { root: PUBLIC_DIR }));
   app.use(express.static(PUBLIC_DIR));
 
   app.post("/api/tables", async (_req, res) => {

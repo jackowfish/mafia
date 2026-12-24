@@ -1,2 +1,59 @@
-#lobby { margin-top: 9vh; }
-#lobbyErr { color: var(--color-blush); }
+.phone:has(#lobby:not([hidden]), [data-screen=player]:not([hidden])) {
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+}
+body:has(#lobby:not([hidden])) { --street: url("/art/day-phone.png"); }
+.phone :is(#lobby, [data-screen=player]) .btn {
+  min-height: 56px;
+  font-size: 28px;
+  padding: 6px 10px;
+}
+.phone :is(#lobby, [data-screen=player]) .primary {
+  background: var(--color-ruby);
+  color: var(--color-ivory);
+  text-shadow: 0 3px #69161b;
+  font-size: 32px;
+}
+#lobby {
+  background: none;
+  padding: 0;
+  box-shadow: none;
+  gap: clamp(12px, 2.8dvh, 24px);
+  align-content: space-evenly;
+}
+#lobby h1 {
+  transform: rotate(-3deg);
+  text-transform: uppercase;
+  font-size: clamp(70px, 14dvh, 100px);
+  margin: 3dvh 5% 0;
+  padding: 8px;
+}
+#lobby h2 {
+  color: inherit;
+  font-size: 38px;
+  padding: 8px;
+  margin: 0 6% 2dvh;
+}
+#lobby label { color: var(--color-sun); padding: 8px 11px; }
+#lobby input {
+  display: block;
+  width: 100%;
+  text-align: center;
+  font-size: 30px;
+  margin-top: 8px;
+  min-height: 52px;
+  scroll-margin-block: 60px;
+}
+#joinCode { text-transform: uppercase; }
+#lobby p { color: var(--color-ice); align-self: center; }
+#lobby small { font-size: 23px; color: var(--color-sun); padding: 2dvh 0; }
+#lobby #lobbyErr { color: var(--color-blush); grid-row: 5; }
+#lobbyErr:empty { display: none; }
+@media (max-height: 700px) {
+  #lobby h1 { margin-top: 0; font-size: 64px; }
+  #lobby h2, #lobby small { display: none; }
+  #lobby { gap: 12px; }
+}

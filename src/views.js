@@ -77,7 +77,7 @@ function mayorState(g) {
   if (g.phase === "results") out.ballot = g.verdict.votes;
   // A public message about this case would show that the Angel is alive.
   if (!gameOutcome(g) && mafiaHasNumbers(g)) {
-    out.mayorNote = "the mafia has the numbers - the angel is all that stands between them and the town.";
+    out.mayorNote = "The Angel is alive, so Mafia hasn't won yet.";
   }
   return out;
 }

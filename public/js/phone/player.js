@@ -225,7 +225,17 @@ function build(root, s, p, actions, key) {
   actions.signal.addEventListener("abort", dispose, { signal });
   const { me, offline, previous } = actions;
   const live = me.inRound && me.alive;
-  const phase = offline ? "offline" : s.phase === "reveal" ? "reveal" : s.winner ? "win" : s.phase;
+  const hanging = !offline && previous && previous.phase !== "results" && !previous.winner &&
+    s.phase === "results" && s.winner && s.verdict.condemnedId;
+  const phase = offline ? "offline" : s.phase === "reveal" ? "reveal" : s.winner && !hanging ? "win" : s.phase;
+  let latest;
+  if (hanging) {
+    const timer = setTimeout(() => {
+      const { state, secret, actions } = latest;
+      view = build(root, state, secret, { ...actions, previous: state }, key);
+    }, 3350);
+    signal.addEventListener("abort", () => clearTimeout(timer));
+  }
   const choosing = phase === "nominating" || phase === "runoff";
   const code = button(s.roomId, async () => {
     await actions.copyLink();
@@ -271,6 +281,7 @@ function build(root, s, p, actions, key) {
   if (phase === "reveal") box.append(panel("Waiting for the next deal"));
 
   function update(state, secret, a) {
+    if (hanging) latest = { state, secret, actions: a };
     name.textContent = a.me.name;
     header.classList.toggle("long", a.me.name.length > 10);
     let heading = titles[phase];
@@ -338,7 +349,7 @@ export function render(root, s, p, actions) {
   const { me } = actions;
   const key = JSON.stringify([s.roomId, me.id, me.alive, me.inRound, s.round, s.phase, s.winner,
     s.runoff?.attempt, s.runoff?.candidates, s.accused, actions.offline]);
-  if (view?.key === key && !view.signal.aborted) {
+  if (actions.previous && view?.key === key && !view.signal.aborted) {
     view.effects.cancel();
     view.update(s, p, actions);
   } else view = build(root, s, p, actions, key);

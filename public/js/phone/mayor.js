@@ -144,6 +144,12 @@ function mount(root, signal) {
   root.replaceChildren(header, body, controls, footer, dialog);
   let s, secret, actions, page, phase, copyTimer, privacyTimer, removing;
   let pending = false;
+  let winTimer;
+
+  function cancelWin() {
+    clearTimeout(winTimer);
+    winTimer = null;
+  }
 
   async function send(event, data) {
     if (pending) return;
@@ -182,7 +188,7 @@ function mount(root, signal) {
     }
     if (s.phase === "table") items.push(button("Redeal", () =>
       confirmAction("Discard every card and deal again?", "Redeal", "deal")));
-    if (s.round && s.phase !== "reveal") items.push(button("Reveal cards", reveal));
+    if (s.round && s.phase !== "reveal" && !winTimer) items.push(button("Reveal cards", reveal));
     items.push(button("Leave", actions.leave));
     modal(...items);
   }
@@ -194,6 +200,10 @@ function mount(root, signal) {
   function show(next = "") {
     close();
     page = next;
+    refresh();
+  }
+
+  function refresh() {
     if (privatePages.includes(page) && (document.hidden || connection?.hidden === false)) page = "";
     body.replaceChildren();
     controls.replaceChildren();
@@ -222,11 +232,15 @@ function mount(root, signal) {
   }
   const connection = document.getElementById("connNote");
   const offline = new MutationObserver(() => {
-    if (!connection.hidden) conceal();
+    if (!connection.hidden) {
+      conceal();
+      clearTimeout(winTimer);
+    }
   });
   if (connection) offline.observe(connection, { attributes: true, attributeFilter: ["hidden"] });
   signal.addEventListener("abort", () => {
     offline.disconnect();
+    cancelWin();
     clearTimeout(privacyTimer);
     clearTimeout(copyTimer);
     effects.cancel();
@@ -267,7 +281,7 @@ function mount(root, signal) {
   function view() {
     if (page) return page;
     if (s.phase === "reveal") return "reveal";
-    return s.winner ? "winner" : s.phase;
+    return s.winner && !winTimer ? "winner" : s.phase;
   }
 
   function mountControls() {
@@ -301,7 +315,10 @@ function mount(root, signal) {
       if (s.verdict.hung) {
         controls.append(ledger, primary("Revote", () => send("revote")), button("Open nominations", () =>
           confirmAction("Replace both accused?", "Open nominations", "openNominations")));
-      } else controls.append(box("pair", deaths, ledger), nominations);
+      } else {
+        controls.append(box("pair", deaths, ledger));
+        if (!s.winner) controls.append(nominations);
+      }
     } else if (screen === "winner") {
       controls.append(primary("Reveal cards", reveal), box("pair", deaths, ledger));
     } else if (screen === "reveal") {
@@ -385,7 +402,18 @@ function mount(root, signal) {
     effects.cancel();
     const key = [s.round, s.phase, s.winner, s.verdict?.hung, s.runoff?.attempt, s.runoff?.candidates].join("/");
     const previous = actions.previous;
-    if (phase !== key) {
+    if (phase !== key || (!previous && winTimer)) {
+      cancelWin();
+      if (previous && previous.phase !== "results" && !previous.winner &&
+        s.phase === "results" && s.winner && s.verdict.condemnedId) {
+        winTimer = setTimeout(() => {
+          winTimer = null;
+          if (!page) {
+            refresh();
+            effects.enter(body.querySelector("h2"), s.winner);
+          }
+        }, 3350);
+      }
       phase = key;
       show();
       if (previous) effects.enter(body.querySelector("h2"), view() === "winner" ? s.winner : s.phase);

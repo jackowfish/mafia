@@ -1,5 +1,6 @@
 :root { font-size: min(0.13888889vw, 0.24691358vh); }
 body { --street: url("/art/dusk-tv.png"); font-size: 18rem; overflow: hidden; }
+body:has(#tv:not([hidden]))::before { background: var(--color-night); }
 .screen { position: absolute; inset: 0; margin: auto; width: 720rem; height: 405rem; }
 #start { width: 265rem; margin: 64rem auto 10rem; gap: 10rem; padding: 17rem; }
 #start input { text-align: center; }

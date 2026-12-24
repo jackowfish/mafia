@@ -38,11 +38,11 @@ lobby.replaceChildren(el("h1", "panel", "Mafia"), heading, nameField, codeField,
   ...Object.values(submit), alternate, $("lobbyErr"), el("small", "", location.hostname));
 $("join").textContent = "Join";
 $("create").textContent = "Open a table";
-$("claim").textContent = "Claim Mayor’s seat";
+$("claim").textContent = "Be the Mayor";
 
 function show(next) {
   mode = next;
-  heading.textContent = { join: "Take a seat", create: "Open a table", claim: "Run table " + code() }[mode];
+  heading.textContent = { join: "Join", create: "Open a table", claim: "Run table " + code() }[mode];
   hint.textContent = mode === "claim" ? "Table " + code() : "Play on phones without a TV";
   hint.hidden = mode === "join";
   codeField.hidden = mode !== "join";
@@ -53,6 +53,7 @@ function show(next) {
 
 function sync() {
   for (const [key, action] of Object.entries(submit)) {
+    action.classList.add("primary");
     action.hidden = key !== mode;
     action.disabled = busy;
   }
@@ -140,7 +141,7 @@ function enter(roomId, name, claimMayor = false) {
         },
         async leave() {
           if (!me.isHost) {
-            if (state.round && !confirm("Leave and lose your card?")) return;
+            if (state.round && !confirm(me.inRound ? "Leave and lose your card?" : "Leave the table?")) return;
             if (!await connection.send("leave")) return;
             forgetSeat(roomId);
           }
@@ -151,7 +152,7 @@ function enter(roomId, name, claimMayor = false) {
           try {
             await navigator.clipboard.writeText(url);
           } catch {
-            prompt("Copy the table link", url);
+            prompt("Copy link", url);
           }
         },
       };
@@ -189,7 +190,7 @@ async function start(action) {
     saveSeat(table.roomId, { memberId: table.hostId, hostToken: table.hostToken, name });
     enter(table.roomId, name);
   } catch {
-    exit("Connection lost. Try again.");
+    exit("Couldn’t connect. Try again.");
   }
 }
 

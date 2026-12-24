@@ -331,7 +331,13 @@ input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px
   overflow: hidden;
   box-shadow: var(--shadow-card);
 }
-.card-face { transform: rotateY(180deg); }
+/* Some WebKit renderers ignore backface-visibility, so the idle face is also hidden. */
+.card-face {
+  transform: rotateY(180deg);
+  visibility: hidden;
+  transition: visibility 0s var(--dur-flip);
+}
+.playing-card.peek .card-face { visibility: visible; transition-delay: 0s; }
 .card-back img, .card-face img {
   width: 100%; height: 100%; display: block;
   pointer-events: none;

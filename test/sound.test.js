@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cues, music, reminder } from "../public/js/tv/sound.js";
+import { chooseLine, cues, music, reminder } from "../public/js/tv/sound.js";
 
 const lobby = { phase: "lobby", members: [], hasMayor: false, minPlayers: 4, round: 0 };
 const table = { phase: "table", round: 1, winner: null };
@@ -62,9 +62,7 @@ test("public count increases play one hit, a changed runoff starts a new prompt"
     assert.deepEqual(cues(after, before), { effect });
     assert.deepEqual(cues(before, after), {});
   }
-  for (const after of [next({ attempt: 2 }), next({ candidates: ["b", "c"] })]) {
-    assert.deepEqual(cues(after, runoff), { reset: true, line: "runoff" });
-  }
+  assert.deepEqual(cues(next({ candidates: ["b", "c"] }), runoff), { reset: true, line: "runoff" });
 });
 
 test("only the last outstanding nomination or ballot can prompt a reminder", () => {
@@ -87,4 +85,46 @@ test("night changes stay silent, every hanging uses the same trapdoor, wins over
     assert.deepEqual(cues({ ...hang, winner }, hang), { reset: true, line: winner });
     assert.deepEqual(cues({ ...reveal, winner }, { ...hang, winner }), { reset: true, line: "reveal" });
   }
+});
+
+test("a table hears an introduction once, then only different short lines", () => {
+  const intro = { moment: "join", id: "welcome", first: true, duration: 2.5 };
+  const short = { moment: "join", id: "hello", duration: 1 };
+  const other = { ...short, id: "howdy" };
+  const lines = [short, { ...intro, moment: "ready" }, intro, other];
+  assert.equal(chooseLine(lines, "join"), intro);
+  assert.equal(chooseLine(lines, "join", short.id), other);
+  assert.equal(chooseLine(lines, "join", other.id), short);
+  assert.equal(chooseLine([intro, short], "join", intro.id), short);
+  assert.equal(chooseLine([intro], "join", intro.id), undefined);
+  assert.equal(chooseLine([short], "join"), short);
+  assert.equal(chooseLine([], "join"), undefined);
+});
+
+test("only the first deal, trial and nomination lines may run over 2.5 seconds", () => {
+  for (const moment of ["deal", "trial", "nominate", "again", "vote", "runoff"]) {
+    const long = { moment, id: "long", duration: 3 };
+    const first = { ...long, first: true };
+    const short = { moment, id: "short", duration: 1 };
+    const allowed = ["deal", "trial", "nominate"].includes(moment);
+    assert.equal(chooseLine([first, short], moment), allowed ? first : short);
+    assert.equal(chooseLine([long], moment), undefined);
+    assert.equal(chooseLine([first], moment, short.id), undefined);
+  }
+});
+
+test("repeat-only lines require a second attempt or a narrower tie in the same trial", () => {
+  const repeat = { moment: "runoff", id: "still-tied", repeat: true, duration: 2 };
+  const normal = { moment: "runoff", id: "pick", duration: 1 };
+  const lines = [normal, repeat];
+  const wider = { ...runoff, runoff: { ...runoff.runoff, candidates: ["a", "b", "c"] } };
+  const retry = { ...runoff, runoff: { ...runoff.runoff, attempt: 2 } };
+  for (const [before, after] of [[runoff, retry], [wider, runoff]]) {
+    const cue = cues(after, before);
+    assert.deepEqual(cue, { reset: true, line: "runoff", repeat: true });
+    assert.equal(chooseLine(lines, cue.line, normal.id, cue.repeat), repeat);
+  }
+  const initial = cues(runoff, nominations);
+  assert.equal(chooseLine(lines, initial.line, undefined, initial.repeat), normal);
+  assert.equal(chooseLine(lines, initial.line, normal.id, initial.repeat), undefined);
 });

@@ -45,6 +45,8 @@ export function cues(state, previous, opened = false) {
     case "runoff": {
       const a = state.runoff, b = previous.runoff;
       if (changed || a.attempt !== b.attempt || a.candidates.join() !== b.candidates.join()) {
+        const narrowed = !changed && a.candidates.length < b.candidates.length;
+        if (a.attempt > 1 || narrowed) return { reset: true, line: "runoff", repeat: true };
         return { reset: true, line: "runoff" };
       }
       if (a.picksIn > b.picksIn) return { effect: "point" };
@@ -77,7 +79,7 @@ const last = new Map();
 let manifest, ctx, master, band, host;
 let current, song, speech, effect, timer, reminded;
 let openingUntil = 0;
-let volume = 70, muted = false;
+let volume = 70, muted = false, hushed = false;
 
 function fetchAudio(url, signal) {
   return fetch(url, { signal }).then(r => {
@@ -112,7 +114,7 @@ function play(buffer, output, start = 0, loop = 0) {
 
 let decoding = Promise.resolve();
 async function score(start = 0) {
-  const name = music(current);
+  const name = hushed ? null : music(current);
   if (!ctx || name === song?.name) return;
   song?.controller.abort();
   song?.node?.stop();
@@ -142,6 +144,7 @@ function quiet() {
   clearTimeout(timer);
   timer = null;
   effect?.node?.stop();
+  clearTimeout(speech?.timer);
   speech?.node?.stop();
   speech = effect = null;
   if (ctx) duck(false);
@@ -164,18 +167,42 @@ async function hit(name) {
   };
 }
 
-async function speak(moment, start = 0) {
+export function hush(on) {
+  hushed = on;
+  if (on) quiet();
+  score();
+}
+
+export function chooseLine(lines, moment, previousId, repeat = false) {
+  const longIntro = ["deal", "trial", "nominate"].includes(moment);
+  const eligible = lines.filter(line => line.moment === moment && line.id !== previousId
+    && (!line.repeat || repeat) && (line.duration <= 2.5 || (line.first && longIntro)));
+  if (!previousId) {
+    const first = eligible.find(line => line.first);
+    if (first) return first;
+  }
+  const short = eligible.filter(line => !line.first);
+  return short[Math.floor(Math.random() * short.length)];
+}
+
+function previousLine(key) {
+  try {
+    return last.get(key) ?? sessionStorage.getItem(key);
+  } catch {
+    return last.get(key);
+  }
+}
+
+async function speak(moment, start = 0, repeat = false) {
   if (speech && moment !== "ready") return;
+  clearTimeout(speech?.timer);
   speech?.node?.stop();
   const request = speech = {};
+  const key = "tv-line:" + current.roomId + ":" + moment;
   const brief = ["deal", "again", "trial"].includes(moment);
   const deadline = performance.now() + (brief ? 350 : 900);
-  const lines = (await manifest).filter(line =>
-    line.moment === moment && line.id !== last.get(moment) && (!brief || line.duration <= 2.5)
-  );
+  const line = chooseLine(await manifest, moment, previousLine(key), repeat);
   if (speech !== request) return;
-  if (brief) lines.sort((a, b) => a.duration - b.duration);
-  const line = brief ? lines[0] : lines[Math.floor(Math.random() * lines.length)];
   const buffer = line && await clip(voice + line.file);
   if (speech !== request) return;
   if (!buffer || performance.now() > deadline || ctx.state !== "running") {
@@ -183,14 +210,28 @@ async function speak(moment, start = 0) {
     duck(false);
     return;
   }
-  last.set(moment, line.id);
-  duck(true);
-  request.node = play(buffer, host, start);
-  request.node.onended = () => {
+
+  function begin() {
     if (speech !== request) return;
-    speech = null;
-    duck(false);
-  };
+    if (ctx.state !== "running") {
+      speech = null;
+      return;
+    }
+    duck(true);
+    request.node = play(buffer, host);
+    request.node.onended = () => {
+      if (speech !== request) return;
+      speech = null;
+      duck(false);
+    };
+    last.set(key, line.id);
+    try {
+      sessionStorage.setItem(key, line.id);
+    } catch { /* Keep history in memory. */ }
+  }
+
+  if (start > ctx.currentTime) request.timer = setTimeout(begin, (start - ctx.currentTime) * 1000);
+  else begin();
 }
 
 export function sound(state, previous, event) {
@@ -208,9 +249,9 @@ export function sound(state, previous, event) {
   const verdict = cue.effect === "hang" || cue.effect === "tie";
   const start = verdict && ctx ? ctx.currentTime + 0.85 : 0;
   score(start);
-  if (muted || !volume || ctx?.state !== "running") return;
+  if (hushed || muted || !volume || ctx?.state !== "running") return;
   if (cue.effect) hit(cue.effect);
-  if (cue.line) speak(cue.line, start);
+  if (cue.line) speak(cue.line, start, cue.repeat);
   const pending = reminder(state);
   if (!pending) {
     clearTimeout(timer);

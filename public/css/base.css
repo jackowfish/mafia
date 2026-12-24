@@ -94,3 +94,8 @@ button:disabled { opacity: .65; cursor: default; }
 .peek > * { grid-area: 1 / 1; pointer-events: none; }
 .peek { display: grid; place-items: center; }
 #connNote { position: fixed; top: 0; left: 0; right: 0; z-index: 20; background: var(--color-ruby); }
+
+#room .peek { width: 100%; }
+#room .peek .card { width: 3em; }
+#room .play:empty, #room .hand:empty { display: none; }
+#room .hand .peek { min-height: 11em; }

@@ -60,6 +60,7 @@ function enter(roomId, name, claimMayor = false) {
       const me = state.members.find(m => m.id === seat.memberId);
       if (!me) return;
       const render = me.isHost ? mayor : player;
+      $("room").dataset.screen = me.isHost ? "mayor" : "player";
       render($("room"), state, secret, {
         previous, me, signal: life.signal, send: connection.send,
         rename() {

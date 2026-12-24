@@ -1,6 +1,2 @@
 #lobby { margin-top: 9vh; }
 #lobbyErr { color: var(--color-blush); }
-#room .peek { width: 100%; }
-#room .peek .card { width: 3em; }
-#room .play:empty, #room .hand:empty { display: none; }
-#room .hand .peek { min-height: 11em; }

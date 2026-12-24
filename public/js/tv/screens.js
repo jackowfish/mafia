@@ -235,7 +235,7 @@ function stage(s, players, scene) {
     case "lobby": return lobby(s, players.length);
     case "table": return box("night", art("card-back", "deck"), el("h2", "", "Night and discussion"),
       art("silver", "star"), sign(label((s.members.find(m => m.isHost)?.name ?? "The Mayor") + " runs the night.")));
-    case "nominating": return box("point", sign("Nominate 2 players"), sign("On your phone"));
+    case "nominating": return box("point", sign("Nominate 2 players"), sign("Choose two other living players on your phone and tap Nominate."));
     case "results": return results(s);
     case "mafia":
     case "town": return box("win " + scene, art(scene === "town" ? "badge" : "silver", "star"),

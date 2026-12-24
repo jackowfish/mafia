@@ -99,7 +99,7 @@ test("only the mayor gets the ledger, the ballot and the note about the angel", 
 
   const parity = room();
   for (const id of ["p1", "p3", "p4"]) game.setAlive(parity.game, id, false);
-  assert.match(privateState(parity, HOST).mayorNote, /angel/);
+  assert.match(privateState(parity, HOST).mayorNote, /Angel/);
   assert.equal(publicState("ABCD", parity).winner, null);
   assert.ok(!("mayorNote" in publicState("ABCD", parity)));
 });

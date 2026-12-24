@@ -1,19 +1,19 @@
-const MAFIA_BLURB = "Every night you pick somebody to put in the ground. Don't get caught.";
-const TOWN_BLURB = "You're just here for a drink. Watch faces, point fingers, and vote well.";
+const MAFIA_BLURB = "Each night, the Mafia choose one player to kill.";
+const TOWN_BLURB = "Find the Mafia and vote to hang them.";
 
 export const MAYOR_CARD = "KS";
 export const MAFIA_CARDS = ["AS", "AC", "AD"];
 
 const CARDS = {
-  AS: { rank: "A", suit: "♠", red: false, role: "mafia", title: "The Mafia", blurb: MAFIA_BLURB },
-  AC: { rank: "A", suit: "♣", red: false, role: "mafia", title: "The Mafia", blurb: MAFIA_BLURB },
-  AD: { rank: "A", suit: "♦", red: true, role: "mafia", title: "The Mafia", blurb: MAFIA_BLURB },
-  KH: { rank: "K", suit: "♥", red: true, role: "sheriff", title: "The Sheriff",
-        blurb: "Every night you point at one player while the town sleeps - the mayor tells you if they're the mafia." },
-  AH: { rank: "A", suit: "♥", red: true, role: "angel", title: "The Angel",
-        blurb: "Every night you pick one soul to watch over. If the mafia comes for them, they live." },
-  KS: { rank: "K", suit: "♠", red: false, role: "mayor", title: "The Mayor",
-        blurb: "You run this town - in the open. Everyone knows you're clean. Narrate the nights, then open the vote." },
+  AS: { rank: "A", suit: "♠", red: false, role: "mafia", title: "Mafia", blurb: MAFIA_BLURB },
+  AC: { rank: "A", suit: "♣", red: false, role: "mafia", title: "Mafia", blurb: MAFIA_BLURB },
+  AD: { rank: "A", suit: "♦", red: true, role: "mafia", title: "Mafia", blurb: MAFIA_BLURB },
+  KH: { rank: "K", suit: "♥", red: true, role: "sheriff", title: "Sheriff",
+        blurb: "Each night, point to one player and the Mayor signals if they're Mafia." },
+  AH: { rank: "A", suit: "♥", red: true, role: "angel", title: "Angel",
+        blurb: "Each night, protect one player from the Mafia." },
+  KS: { rank: "K", suit: "♠", red: false, role: "mayor", title: "Mayor",
+        blurb: "Lead the night and discussion without voting." },
 };
 
 const SUITS = { S: ["♠", false], H: ["♥", true], D: ["♦", true], C: ["♣", false] };

@@ -173,10 +173,11 @@ export function hush(on) {
   score();
 }
 
+const isBrief = moment => ["deal", "again", "trial"].includes(moment);
+
 export function chooseLine(lines, moment, previousId, repeat = false) {
-  const longIntro = ["deal", "trial", "nominate"].includes(moment);
   const eligible = lines.filter(line => line.moment === moment && line.id !== previousId
-    && (!line.repeat || repeat) && (line.duration <= 2.5 || (line.first && longIntro)));
+    && (!line.repeat || repeat) && (line.first || !isBrief(moment) || line.duration <= 2.5));
   if (!previousId) {
     const first = eligible.find(line => line.first);
     if (first) return first;
@@ -199,9 +200,9 @@ async function speak(moment, start = 0, repeat = false) {
   speech?.node?.stop();
   const request = speech = {};
   const key = "tv-line:" + current.roomId + ":" + moment;
-  const brief = ["deal", "again", "trial"].includes(moment);
-  const deadline = performance.now() + (brief ? 350 : 900);
+  const asked = performance.now();
   const line = chooseLine(await manifest, moment, previousLine(key), repeat);
+  const deadline = asked + (line?.first ? 2000 : isBrief(moment) ? 350 : 900);
   if (speech !== request) return;
   const buffer = line && await clip(voice + line.file);
   if (speech !== request) return;

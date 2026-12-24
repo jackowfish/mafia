@@ -101,14 +101,14 @@ test("a table hears an introduction once, then only different short lines", () =
   assert.equal(chooseLine([], "join"), undefined);
 });
 
-test("only the first deal, trial and nomination lines may run over 2.5 seconds", () => {
+test("first lines may be long, and later lines stay short at the deal and the trial", () => {
   for (const moment of ["deal", "trial", "nominate", "again", "vote", "runoff"]) {
     const long = { moment, id: "long", duration: 3 };
     const first = { ...long, first: true };
     const short = { moment, id: "short", duration: 1 };
-    const allowed = ["deal", "trial", "nominate"].includes(moment);
-    assert.equal(chooseLine([first, short], moment), allowed ? first : short);
-    assert.equal(chooseLine([long], moment), undefined);
+    const brief = ["deal", "trial", "again"].includes(moment);
+    assert.equal(chooseLine([first, short], moment), first);
+    assert.equal(chooseLine([long], moment), brief ? undefined : long);
     assert.equal(chooseLine([first], moment, short.id), undefined);
   }
 });

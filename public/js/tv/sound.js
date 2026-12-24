@@ -248,7 +248,9 @@ export function sound(state, previous, event) {
     reminded = false;
   }
   const verdict = cue.effect === "hang" || cue.effect === "tie";
-  const start = verdict && ctx ? ctx.currentTime + 0.85 : 0;
+  // The screens name the hanged player for 3.35 seconds before the win.
+  const wait = cue.effect === "hang" && state.winner ? 3.35 : 0.85;
+  const start = verdict && ctx ? ctx.currentTime + wait : 0;
   score(start);
   if (hushed || muted || !volume || ctx?.state !== "running") return;
   if (cue.effect) hit(cue.effect);

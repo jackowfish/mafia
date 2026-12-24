@@ -13,6 +13,7 @@ function room() {
   return {
     meta: { hostId: HOST, hostToken: "secret-host" },
     members: Object.fromEntries([HOST, ...PLAYERS].map((id) => [id, `name ${id}`])),
+    looks: Object.fromEntries([HOST, ...PLAYERS].map((id, i) => [id, i])),
     seats: Object.fromEntries(PLAYERS.map((id) => [id, `secret-${id}`])),
     settings: game.defaultSettings(),
     bots: new Set(),
@@ -48,7 +49,7 @@ function eachPhase() {
 }
 
 const KEYS = {
-  base: ["roomId", "settings", "isTest", "minPlayers", "maxPlayers", "phase", "round", "mafiaCount", "members", "winner"],
+  base: ["roomId", "hasMayor", "settings", "isTest", "minPlayers", "maxPlayers", "phase", "round", "mafiaCount", "members", "winner"],
   table: [],
   nominating: ["nomsIn", "nomsTotal"],
   runoff: ["runoff"],
@@ -64,7 +65,7 @@ test("the public state has only the listed fields in each phase", () => {
     const state = publicState("ABCD", r);
     assert.deepEqual(Object.keys(state).sort(), [...KEYS.base, ...KEYS[phase]].sort(), phase);
     for (const m of state.members) {
-      assert.deepEqual(Object.keys(m), ["id", "name", "isHost", "isBot", "inRound", "alive", "acted"]);
+      assert.deepEqual(Object.keys(m), ["id", "name", "look", "isHost", "isBot", "inRound", "alive", "acted"]);
     }
     const json = JSON.stringify(state);
     for (const secret of ["secret-", "Mafia\"", "Sheriff\"", "Angel\"", "\"AS\"", "\"KH\"", "\"AH\""]) {
@@ -98,7 +99,7 @@ test("only the mayor gets the ledger, the ballot and the note about the angel", 
 
   const parity = room();
   for (const id of ["p1", "p3", "p4"]) game.setAlive(parity.game, id, false);
-  assert.match(privateState(parity, HOST).mayorNote, /angel/);
+  assert.match(privateState(parity, HOST).mayorNote, /Angel/);
   assert.equal(publicState("ABCD", parity).winner, null);
   assert.ok(!("mayorNote" in publicState("ABCD", parity)));
 });

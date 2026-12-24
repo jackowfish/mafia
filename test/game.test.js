@@ -104,7 +104,7 @@ test("a runoff with partial progress keeps the winner and narrows the rest", () 
 test("the vote hangs the player with more votes", () => {
   const g = onTrial(5, ["p0", "p1"]);
   game.callVote(g);
-  assert.match(game.vote(g, "p0", "p1"), /accused don't vote/);
+  assert.match(game.vote(g, "p0", "p1"), /accused can't vote/);
   assert.match(game.vote(g, "p2", "p3"), /one of the accused/);
   game.vote(g, "p2", "p0");
   game.vote(g, "p3", "p0");
@@ -138,8 +138,8 @@ test("the mafia wins at parity only after the angel is dead", () => {
 
 test("a player on trial can't leave or die", () => {
   const g = onTrial(5, ["p0", "p1"]);
-  assert.match(game.removePlayer(g, "p0"), /on trial/);
-  assert.match(game.setAlive(g, "p1", false), /on trial/);
+  assert.match(game.removePlayer(g, "p0"), /trial ends/);
+  assert.match(game.setAlive(g, "p1", false), /trial ends/);
   assert.equal(game.removePlayer(g, "p4"), null);
   assert.ok(!g.players.includes("p4"));
 });

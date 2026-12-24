@@ -1,222 +1,33 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="mafia" />
-  <meta name="theme-color" content="#17110b" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#241831">
   <title>MAFIA</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Rye&family=Special+Elite&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/tokens.css" />
-  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/player.css">
+  <link rel="stylesheet" href="/css/mayor.css">
 </head>
-<body>
-  <div class="bg" aria-hidden="true">
-    <div class="lamp lamp-a"></div>
-    <div class="lamp lamp-b"></div>
-  </div>
-
-  <!-- the curtains part on arrival -->
-  <div id="curtains" class="curtains" aria-hidden="true">
-    <div class="curtain curtain-l"></div>
-    <div class="curtain curtain-r"></div>
-    <div class="valance"></div>
-  </div>
-
-  <main id="app">
-    <!-- ═══════════ lobby ═══════════ -->
-    <section id="lobby" class="card">
-      <p class="est">est. tonight · pop. dwindling</p>
-      <h1 class="title">MAFIA</h1>
-      <p class="tagline" id="lobbyTagline">a saloon full of liars. one of them is armed.</p>
-      <p class="join-banner hidden" id="joinBanner">
-        pull up a stool at table <code id="joinBannerCode"></code>
-      </p>
-
-      <label class="field">
-        <span>your name</span>
-        <input id="name" placeholder="jack" maxlength="40" autocomplete="off" />
-      </label>
-
-      <div class="row">
-        <input id="joinCode" placeholder="TABLE CODE" maxlength="12" class="code-input" autocomplete="off" />
-        <button id="join" class="btn btn-secondary">sit down</button>
-      </div>
-      <div class="divider"><span>or</span></div>
-      <button id="create" class="btn btn-primary btn-big">open the saloon</button>
-
-      <p id="lobbyErr" class="err" role="alert"></p>
-    </section>
-
-    <!-- ═══════════ room ═══════════ -->
-    <section id="room" class="card hidden">
-      <header class="room-header">
-        <div class="room-code-box">
-          <span class="label">table</span>
-          <code id="roomId">----</code>
-          <button id="copyLink" class="link">copy link</button>
-        </div>
-        <div class="right">
-          <span id="youAre" class="muted"></span>
-          <button id="renameBtn" class="link hidden">✏ name</button>
-          <button id="settingsBtn" class="link hidden">⚙ house rules</button>
-          <button id="leaveBtn" class="link">↩ leave</button>
-        </div>
-      </header>
-
-      <div id="settingsModal" class="modal hidden" aria-hidden="true">
-        <div class="modal-backdrop" data-close></div>
-        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-          <div class="modal-head">
-            <h3 id="settingsTitle">house rules</h3>
-            <button class="modal-close" data-close aria-label="close">✕</button>
-          </div>
-          <label class="toggle"><input type="checkbox" id="setSheriff" /><span>deal the Sheriff (K♥) - investigates one player each night</span></label>
-          <label class="toggle"><input type="checkbox" id="setAngel" /><span>deal the Angel (A♥) - watches over one player each night</span></label>
-          <p class="muted small">the host holds the Mayor (K♠) and runs the table. rule changes take effect at the next deal.</p>
-          <button class="btn btn-secondary modal-done" data-close>done</button>
-        </div>
-      </div>
-
-      <div class="phase-row">
-        <span id="phaseLabel" class="pill">gathering</span>
-        <span id="waitLabel" class="counts"></span>
-      </div>
-
-      <p id="connNote" class="conn-note hidden">🔌 lost the table - reconnecting…</p>
-
-      <!-- your card: face-down, hold to peek -->
-      <div id="myCardBox" class="my-card-box hidden">
-        <button id="myCard" class="playing-card" aria-label="your card - hold to peek">
-          <span class="card-inner">
-            <span class="card-back"><img src="/cards/back.svg" alt="" draggable="false" /></span>
-            <span class="card-face">
-              <img id="cardImg" src="/cards/back.svg" alt="" draggable="false" />
-              <span class="card-plate" id="cardTitle"></span>
-            </span>
-          </span>
-        </button>
-        <p class="hold-hint">hold the card to peek - <span id="cardBlurbSlot">keep it close to your chest</span></p>
-      </div>
-
-      <!-- the deal: brief riffle of card backs -->
-      <div id="shuffleOverlay" class="shuffle-overlay hidden" aria-hidden="true">
-        <img class="shuf s1" src="/cards/back.svg" alt="" />
-        <img class="shuf s2" src="/cards/back.svg" alt="" />
-        <img class="shuf s3" src="/cards/back.svg" alt="" />
-        <img class="shuf s4" src="/cards/back.svg" alt="" />
-        <img class="shuf s5" src="/cards/back.svg" alt="" />
-      </div>
-
-      <!-- the app calls the game when the cards decide it -->
-      <div id="winnerBox" class="winner-box hidden">
-        <p id="winnerText"></p>
-        <div class="host-actions hidden" id="winnerActions">
-          <button id="revealBtn3" class="btn btn-accent">flip everyone's cards</button>
-        </div>
-      </div>
-
-      <p id="privateNote" class="private-note hidden"></p>
-
-      <!-- the mayor's ledger: every hand, their eyes only -->
-      <div id="ledgerBox" class="ledger hidden">
-        <button id="ledgerToggle" class="link">🎩 mayor's ledger - tap to peek</button>
-        <div id="ledgerCards" class="all-cards ledger-cards hidden"></div>
-      </div>
-
-      <p id="ghostNote" class="ghost-note hidden"></p>
-
-      <!-- ─── waiting for the deal ─── -->
-      <div id="stageLobby" class="stage hidden">
-        <p class="stage-lead" id="lobbyHint"></p>
-        <!-- test tables only: fill the seats with auto-playing bots -->
-        <div class="bot-row hidden" id="botRow">
-          <span class="bot-row-label">🧪 test players</span>
-          <input id="botCount" class="bot-count" type="number" min="1" max="20" value="5"
-                 inputmode="numeric" aria-label="how many test players to add" />
-          <button id="addBotsBtn" class="btn btn-secondary">add bots</button>
-        </div>
-        <div class="host-actions hidden" id="dealRow">
-          <button id="dealBtn" class="btn btn-accent btn-big">deal the cards</button>
-        </div>
-      </div>
-
-      <!-- ─── cards out, table talk ─── -->
-      <div id="stageTable" class="stage hidden">
-        <h2 class="stage-head">the cards are dealt</h2>
-        <p class="stage-lead" id="tableLead"></p>
-        <div class="host-actions hidden" id="tableActions">
-          <button id="openNomsBtn" class="btn btn-accent btn-big">open nominations</button>
-          <button id="revealBtn" class="link">flip everyone's cards</button>
-          <button id="redealBtn" class="link">shuffle &amp; redeal</button>
-        </div>
-      </div>
-
-      <!-- ─── nominations (and runoffs when the cut is tied) ─── -->
-      <div id="stageNoms" class="stage hidden">
-        <h2 class="stage-head" id="nomHead">point two fingers</h2>
-        <p class="stage-lead" id="nomPrompt"></p>
-        <div id="nomGrid" class="pick-grid" role="listbox" aria-label="nominate two players"></div>
-        <div class="row center">
-          <button id="nomLock" class="btn btn-primary btn-big" disabled>lock them in</button>
-        </div>
-        <p id="nomDone" class="done-note hidden">your accusations are in.</p>
-        <div class="host-actions hidden" id="closeNomsRow">
-          <button id="closeNomsBtn" class="btn btn-accent btn-big">close nominations</button>
-        </div>
-      </div>
-
-      <!-- ─── trial & vote ─── -->
-      <div id="stageTrial" class="stage hidden">
-        <h2 class="stage-head">the accused stand</h2>
-        <p class="stage-lead" id="trialLead"></p>
-        <div id="posters" class="posters"></div>
-        <div class="host-actions hidden" id="callVoteRow">
-          <button id="callVoteBtn" class="btn btn-accent btn-big">call the vote</button>
-        </div>
-        <p id="voteDone" class="done-note hidden">your vote is cast.</p>
-        <div class="host-actions hidden" id="closeVoteRow">
-          <button id="closeVoteBtn" class="btn btn-accent btn-big">close the vote</button>
-        </div>
-      </div>
-
-      <!-- ─── the verdict ─── -->
-      <div id="stageResults" class="stage hidden">
-        <h2 class="stage-head" id="resultsHead">judgment</h2>
-        <p class="stage-lead" id="resultsLead"></p>
-        <div id="tallyBox" class="tally"></div>
-        <div class="host-actions hidden" id="resultsActions">
-          <button id="revoteBtn" class="btn btn-accent btn-big hidden">call a revote</button>
-          <button id="openNomsBtn2" class="btn btn-accent btn-big">open nominations - next day</button>
-          <button id="revealBtn2" class="link">flip everyone's cards</button>
-        </div>
-      </div>
-
-      <!-- ─── judgment: every card face-up ─── -->
-      <div id="stageReveal" class="stage hidden">
-        <h2 class="stage-head">every card on the table</h2>
-        <div id="allCards" class="all-cards"></div>
-        <div class="host-actions hidden" id="nextRow">
-          <button id="nextBtn" class="btn btn-accent btn-big">shuffle up - next round</button>
-        </div>
-      </div>
-
-      <!-- who's at the table -->
-      <ul id="members" class="members"></ul>
-    </section>
+<body class="street crt">
+  <main class="screen phone">
+    <form id="lobby" class="panel stack">
+      <h1>MAFIA</h1>
+      <label for="name">Your name</label>
+      <input id="name" maxlength="40" autocomplete="off">
+      <label for="joinCode">Table code</label>
+      <input id="joinCode" placeholder="TABLE CODE" maxlength="12" autocapitalize="characters" autocomplete="off">
+      <button id="join" class="btn primary">Sit down</button>
+      <button id="claim" type="button" class="btn">Take the mayor’s seat</button>
+      <button id="create" type="button" class="btn">Open the saloon</button>
+      <p id="lobbyErr" role="alert"></p>
+    </form>
+    <article id="room" hidden></article>
   </main>
-
-  <footer class="site-footer">
-    <span class="credit">
-      Made with <span class="heart" aria-hidden="true">♥</span> by <a href="https://github.com/jackowfish" class="signature" rel="noopener noreferrer">Jack Decker</a>
-    </span>
-  </footer>
-
+  <div id="connNote" hidden>Reconnecting…</div>
   <script src="/socket.io/socket.io.js"></script>
-  <script type="module" src="/js/main.js"></script>
+  <script type="module" src="/js/phone/main.js"></script>
 </body>
 </html>

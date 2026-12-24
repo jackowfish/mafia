@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sunset Showdown · Motion room</title>
+  <link rel="stylesheet" href="style.css" />
+  <main>
+    <header>
+      <strong>Sunset Showdown</strong><span>Motion room</span>
+      <button id="round">▶ Play whole round</button
+      ><button id="replay">↻ Replay</button>
+      <label><input type="checkbox" id="slow" /> ¼ speed</label>
+      <label
+        >Players <input type="number" min="4" max="30" value="7" id="size"
+      /></label>
+    </header>
+    <section>
+      <div id="tv" class="screen">
+        <div class="day"></div>
+        <div class="moon"></div>
+        <article></article>
+      </div>
+      <div id="phone" class="screen">
+        <div class="day"></div>
+        <div class="moon"></div>
+        <article></article>
+      </div>
+    </section>
+    <nav></nav>
+    <footer><span id="tip"></span><output></output></footer>
+  </main>
+  <script type="module" src="demo.js"></script>
+</html>

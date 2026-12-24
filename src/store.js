@@ -15,10 +15,30 @@ const newToken = () => crypto.randomBytes(16).toString("hex");
 const isTestRoom = (roomId) => roomId.startsWith("TEST-");
 const key = (roomId, part) => `${isTestRoom(roomId) ? "testroom" : "room"}:${roomId}:${part}`;
 
+const LOOK_COUNT = 48;
+
+function assignLooks(looks, members) {
+  const used = new Set(Object.values(looks));
+  for (const id of Object.keys(members)) {
+    if (looks[id] !== undefined) continue;
+    let look = 0;
+    while (used.has(look)) look++;
+    looks[id] = look < LOOK_COUNT ? look : crypto.randomInt(LOOK_COUNT);
+    used.add(looks[id]);
+  }
+  return looks;
+}
+
 export function createStore(redis) {
   async function touch(roomId) {
     const parts = ["meta", "members", "seats", "game", "bots"];
     await Promise.all(parts.map((part) => redis.expire(key(roomId, part), TTL_SECONDS)));
+  }
+
+  async function addMembers(roomId, looks, members, mayor = {}) {
+    const meta = { ...mayor, looks: JSON.stringify(assignLooks(looks, members)) };
+    await redis.multi().hset(key(roomId, "meta"), meta)
+      .hset(key(roomId, "members"), members).exec();
   }
 
   return {
@@ -29,17 +49,15 @@ export function createStore(redis) {
       do {
         roomId = isTest ? `TEST-${newCode()}` : newCode();
       } while (await redis.exists(key(roomId, "meta")));
-      const hostId = crypto.randomUUID();
-      const hostToken = newToken();
-      await redis.hset(key(roomId, "meta"), {
-        hostId,
-        hostToken,
+      const host = hostName ? { hostId: crypto.randomUUID(), hostToken: newToken() } : {};
+      const meta = {
         settings: JSON.stringify(defaultSettings()),
         createdAt: Date.now().toString(),
-      });
-      await redis.hset(key(roomId, "members"), hostId, hostName);
+      };
+      if (hostName) await addMembers(roomId, {}, { [host.hostId]: hostName }, { ...meta, ...host });
+      else await redis.hset(key(roomId, "meta"), meta);
       await touch(roomId);
-      return { roomId, hostId, hostToken };
+      return { roomId, ...host };
     },
 
     async loadRoom(roomId) {
@@ -50,10 +68,11 @@ export function createStore(redis) {
         redis.get(key(roomId, "game")),
         redis.smembers(key(roomId, "bots")),
       ]);
-      if (!meta.hostToken) return null;
+      if (!meta.settings) return null;
       return {
         meta,
         members,
+        looks: assignLooks(JSON.parse(meta.looks || "{}"), members),
         seats, // memberId -> secret token
         game: game ? JSON.parse(game) : null,
         settings: JSON.parse(meta.settings),
@@ -68,8 +87,10 @@ export function createStore(redis) {
     saveSettings: (roomId, settings) =>
       redis.hset(key(roomId, "meta"), "settings", JSON.stringify(settings)),
 
-    async saveMember(roomId, memberId, name) {
-      await redis.hset(key(roomId, "members"), memberId, name);
+    async saveMember(roomId, looks, memberId, name, claimMayor) {
+      const mayor = claimMayor ? { hostId: memberId, hostToken: newToken() } : {};
+      await addMembers(roomId, looks, { [memberId]: name }, mayor);
+      return mayor.hostToken;
     },
 
     async issueSeatToken(roomId, memberId) {
@@ -78,14 +99,16 @@ export function createStore(redis) {
       return token;
     },
 
-    async addBots(roomId, names) {
+    async addBots(roomId, looks, names) {
       const members = Object.fromEntries(names.map((name) => [crypto.randomUUID(), name]));
-      await redis.hset(key(roomId, "members"), members);
+      await addMembers(roomId, looks, members);
       await redis.sadd(key(roomId, "bots"), ...Object.keys(members));
     },
 
-    async removeMember(roomId, memberId) {
+    async removeMember(roomId, looks, memberId) {
+      delete looks[memberId];
       await Promise.all([
+        redis.hset(key(roomId, "meta"), "looks", JSON.stringify(looks)),
         redis.hdel(key(roomId, "members"), memberId),
         redis.hdel(key(roomId, "seats"), memberId),
         redis.srem(key(roomId, "bots"), memberId),

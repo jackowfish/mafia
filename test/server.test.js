@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { io } from "socket.io-client";
+import Redis from "ioredis";
 import { createApp } from "../src/app.js";
 
 const REDIS_URL = process.env.TEST_REDIS_URL;
@@ -120,7 +121,7 @@ test("a player without a token takes their seat back by name", { skip }, async (
 test("a player can't use the controls of the mayor", { skip }, async () => {
   const { players: [ann] } = await dealtTable();
   for (const event of ["deal", "openNominations", "reveal", "setAlive", "settings", "dropMember"]) {
-    assert.deepEqual(await ann.send(event), { error: "host only" });
+    assert.deepEqual(await ann.send(event), { error: "Only the Mayor can do that." });
   }
 });
 
@@ -160,4 +161,119 @@ test("one person can play a test table to the end", { skip }, async () => {
   await host.send("reveal");
   await host.until((c) => c.state.phase === "reveal");
   assert.equal(Object.keys(host.state.allCards).length, 7);
+});
+
+test("a TV opens an empty table and only one phone can claim it", { skip }, async () => {
+  const table = await (await fetch(`${url}/api/tables`, { method: "POST" })).json();
+  assert.deepEqual(Object.keys(table), ["roomId"]);
+  const tv = connect();
+  assert.deepEqual(await tv.send("watch", table), { ok: true });
+  await tv.until(c => c.state);
+  assert.deepEqual(tv.state.members, []);
+  assert.equal(tv.state.hasMayor, false);
+  assert.ok((await tv.send("join", { ...table, claimMayor: true })).error);
+  const player = connect();
+  const seat = await player.send("join", { ...table, name: "Lee" });
+  assert.equal(seat.isHost, false);
+  assert.ok((await player.send("deal")).error);
+  const claims = await Promise.all(["Ann", "Bo"].map(name =>
+    connect().send("join", { ...table, name, claimMayor: true })));
+  assert.equal(claims.filter(c => c.error).length, 1);
+  const winner = claims.find(c => c.isHost);
+  assert.ok(winner.hostToken);
+  const returning = connect();
+  const mayor = await returning.send("join", { ...table, hostToken: winner.hostToken });
+  assert.equal(mayor.memberId, winner.memberId);
+  assert.equal(mayor.isHost, true);
+  await tv.until(c => c.state.hasMayor);
+  assert.equal(tv.state.members.length, 2);
+  assert.equal(tv.secret, null);
+  assert.ok((await returning.send("watch", table)).error);
+});
+
+test("watchers only receive public snapshots from lobby through reveal", { skip }, async () => {
+  const { host, roomId } = await openTable();
+  const tv = connect();
+  const events = [];
+  tv.socket.onAny((event, data) => events.push({ event, data }));
+  assert.deepEqual(await tv.send("watch", { roomId }), { ok: true });
+  for (const event of ["deal", "leave", "settings", "vote", "nominate", "runoffPick", "reveal", "addBots"]) {
+    assert.deepEqual(await tv.send(event), { error: "Join a table first." });
+  }
+  const players = Array.from({ length: 4 }, connect);
+  const ids = [];
+  for (const [i, p] of players.entries()) {
+    ids.push((await p.send("join", { roomId, name: "P" + i })).memberId);
+  }
+  const phase = name => tv.until(c => c.state.phase === name);
+  await host.send("deal");
+  await phase("table");
+  await host.until(c => c.secret?.allCards);
+  for (const [memberId, card] of Object.entries(host.secret.allCards)) {
+    if (["town", "sheriff"].includes(card.role)) await host.send("setAlive", { memberId, alive: false });
+  }
+  await host.until(c => c.secret.mayorNote);
+  for (const memberId of ids) await host.send("setAlive", { memberId, alive: true });
+  await host.send("openNominations");
+  await phase("nominating");
+  for (const [i, p] of players.entries()) {
+    await p.send("nominate", { picks: [ids[(i + 1) % 4], ids[(i + 2) % 4]] });
+  }
+  await phase("runoff");
+  await players[0].send("runoffPick", { picks: [ids[1], ids[2]] });
+  await host.send("closeRunoff");
+  await phase("trial");
+  await host.send("callVote");
+  await phase("verdict");
+  await players[0].send("vote", { accusedId: ids[1] });
+  await host.send("closeVote");
+  await phase("results");
+  await host.until(c => c.secret.ballot);
+  await host.send("reveal");
+  await phase("reveal");
+  assert.equal(Object.keys(tv.state.allCards).length, 4);
+  for (const { event, data } of events) {
+    assert.equal(event, "state");
+    assert.doesNotMatch(JSON.stringify(data), /token|ballot|mayorNote|"votes"|"picks"|"nominations"/i);
+    if (data.phase !== "reveal") assert.doesNotMatch(JSON.stringify(data), /"role"|"card"|"allCards"/);
+  }
+});
+
+test("people and bots keep distinct looks across drops, renames and deals", { skip }, async () => {
+  const { host, roomId } = await openTable({ name: "May", test: true, pin: PIN });
+  const player = connect();
+  const seat = await player.send("join", { roomId, name: "Lee" });
+  await host.send("addBots", { count: 20 });
+  await host.until(c => c.state.members.length === 22);
+  const looks = new Map(host.state.members.map(m => [m.id, m.look]));
+  await host.send("dropMember", { memberId: host.state.members.find(m => m.isBot).id });
+  await host.send("addBots", { count: 10 });
+  await player.send("join", { roomId, ...seat, name: "Lou" });
+  await host.send("deal");
+  await host.until(c => c.state.phase === "table");
+  assert.equal(new Set(host.state.members.map(m => m.look)).size, 31);
+  for (const m of host.state.members) {
+    assert.ok(Number.isInteger(m.look) && m.look >= 0 && m.look < 48);
+    if (looks.has(m.id)) assert.equal(m.look, looks.get(m.id));
+  }
+});
+
+test("rooms from before portraits retain their seats and hands", { skip }, async () => {
+  const { roomId, players: [ann] } = await dealtTable();
+  const redis = new Redis(REDIS_URL);
+  try {
+    await redis.hdel(`room:${roomId}:meta`, "looks");
+    const tv = connect();
+    await tv.send("watch", { roomId });
+    await tv.until(c => c.state);
+    const before = tv.state.members.map(m => m.look);
+    assert.equal(new Set(before).size, 5);
+    const phone = connect();
+    assert.deepEqual(await phone.send("join", { roomId, ...ann.seat }), ann.seat);
+    await phone.until(c => c.secret?.card);
+    assert.deepEqual(phone.secret.card, ann.secret.card);
+    assert.deepEqual(phone.state.members.map(m => m.look), before);
+  } finally {
+    redis.disconnect();
+  }
 });

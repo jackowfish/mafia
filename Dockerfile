@@ -4,12 +4,13 @@ RUN apk add --no-cache redis tini
 
 WORKDIR /app
 
-COPY package.json ./
+COPY package.json package-lock.json ./
 # npm is only needed to install. Removing it drops its bundled packages and their CVEs.
-RUN npm install --omit=dev \
+RUN npm ci --omit=dev \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY server.js ./
+COPY src ./src
 COPY public ./public
 COPY start.sh ./
 RUN chmod +x start.sh

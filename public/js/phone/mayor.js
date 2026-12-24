@@ -43,11 +43,11 @@ function cards(s, hands) {
 
 function roster(s) {
   return players(s).map(m => {
-    const accused = s.accused?.some(a => a.id === m.id);
+    const accused = s.accused?.some(a => a.id === m.id) || s.runoff?.locked.includes(m.id);
     let status = s.round ? "Alive" : "Seated";
     if (s.round && !m.inRound) status = "Watching";
     else if (!m.alive) status = "Dead";
-    else if (accused && (s.phase !== "results" || s.verdict.hung)) status = "Accused";
+    else if (accused && (s.phase !== "results" || s.verdict.hung) && (!s.runoff || m.acted)) status = "Accused";
     else if (polls[s.phase]) status = m.acted ? "Done" : "Deciding";
     return box("panel", m.name, box(status, status));
   });
@@ -68,12 +68,11 @@ function poll(s) {
   const total = s.nomsTotal ?? r?.picksTotal ?? s.votersTotal;
   const waiting = seated(s).filter(m => !m.acted);
   const info = count + "/" + total + (s.phase === "verdict" ? " jury votes" : " submitted");
-  const content = [heading(polls[s.phase][0]), hint(info)];
+  const content = [heading(polls[s.phase][0]), hint(r ? info + " · Living players pick " + r.seats + "." : info)];
   if (r) {
-    content.push(hint("Living players pick " + r.seats + "."));
     if (r.attempt > 1) content.push(hint("Another full tie means a random draw."));
     content.push(candidates(s, r.candidates));
-    if (r.locked.length) content.push(hint("Accused · " + r.locked.map(id => nameOf(s, id)).join(", ")));
+
   } else if (s.accused) {
     content.push(candidates(s, s.accused.map(a => a.id)));
   } else {
@@ -115,7 +114,8 @@ function results(s, ballot) {
 
 function mount(root, signal) {
   const effects = timeline(root);
-  const identity = button("", () => menu(), "identity");
+  const identity = button("", menu, "identity");
+  identity.setAttribute("aria-haspopup", "dialog");
   const code = button("", async () => {
     await actions.copyLink();
     code.textContent = "Copied";
@@ -165,7 +165,7 @@ function mount(root, signal) {
       close();
       send(event, data);
     }));
-    dialog.lastChild.focus();
+    dialog.lastChild.focus({ preventScroll: true });
   }
 
   function menu() {
@@ -221,10 +221,11 @@ function mount(root, signal) {
     clearTimeout(copyTimer);
     effects.cancel();
     close();
+    screens.delete(root);
   });
 
   function updateSeats(lobby, live) {
-    const list = seated(s);
+    const list = lobby ? players(s) : seated(s);
     for (const node of [...seats.children]) {
       if (!list.some(m => m.id === node.dataset.id)) node.remove();
     }
@@ -256,10 +257,13 @@ function mount(root, signal) {
     const sky = page === "ledger" || page === "note" || s.phase === "table" && !win ? "moon"
       : win === "mafia" || !win && ["trial", "verdict", "results"].includes(s.phase) ? "dusk" : "day";
     root.dataset.sky = sky;
+    root.dataset.phase = page || (win ? "winner" : s.phase);
     identity.replaceChildren(badge(), box("", actions.me.name), box("office", "Mayor"));
     if (!copyTimer || code.textContent !== "Copied") code.textContent = s.roomId;
     const ledger = button("Show ledger", () => show("ledger"));
     const nominations = primary("Open nominations", () => send("openNominations"));
+    const living = seated(s).filter(m => m.alive).length;
+    nominations.disabled = living < 3;
     const ballot = button("Show ballot", () => show("ballot"));
     const deaths = button("Mark deaths", () => show("night"));
     const done = primary("Done", () => show());
@@ -292,11 +296,16 @@ function mount(root, signal) {
     } else if (page === "ballot") {
       content = results(s, secret.ballot);
       buttons = [primary("Hide ballot", () => show()), ledger];
+    } else if (page === "manage") {
+      updateSeats(true, live);
+      if (!body.childElementCount) body.append(heading("Manage seats"), hint("Tap a seat to remove a player."), seats);
+      buttons = [done];
+      showRoster = false;
     } else if (s.phase === "reveal") {
       content = [heading(winText(s)), cards(s, s.allCards)];
       const deal = primary("Next round", () => send("deal"));
       deal.disabled = !!limit;
-      buttons = [deal];
+      buttons = [deal, button("Manage seats", () => show("manage"))];
       summary = limit;
       showRoster = false;
     } else if (page === "night" || !win && (lobby || s.phase === "table")) {
@@ -304,7 +313,7 @@ function mount(root, signal) {
       const n = players(s).length;
       const title = lobby ? plural(n, "player") : "Night and discussion";
       const help = lobby ? n ? "Tap a seat to remove a player." : "Share the table code."
-        : "Lead the night and discussion, then open nominations.";
+        : living < 3 ? "Nominations need 3 living players." : "Lead the night and discussion, then open nominations.";
       if (!body.childElementCount) body.append(heading(title), hint(help), seats);
       body.firstChild.textContent = title;
       body.children[1].textContent = help;
@@ -315,19 +324,20 @@ function mount(root, signal) {
         summary = s.roomId + " · " + (limit || "Ready to deal");
       } else {
         buttons = page ? [done] : [ledger, nominations];
-        summary = seated(s).filter(m => m.alive).length + " alive · " + s.mafiaCount + " Mafia dealt";
+        summary = living + " alive · " + s.mafiaCount + " Mafia dealt";
       }
       showRoster = false;
     } else if (win) {
       content = [box("winner panel", badge(), el("h2", "", winText(s)))];
-      if (s.verdict) content.push(hint(nameOf(s, s.verdict.condemnedId) + " hangs"));
+      if (s.verdict?.condemnedId) content.push(hint(nameOf(s, s.verdict.condemnedId) + " hangs"));
       buttons = [primary("Reveal cards", reveal), box("pair", deaths, s.verdict ? ballot : ledger)];
     } else if (polls[s.phase]) {
-      const [title, label, event] = polls[s.phase];
+      const [, label, event] = polls[s.phase];
       const view = poll(s);
       content = view.content;
-      const early = primary(label, () => confirmAction(label + " early?", label, event, null,
-        hint("Count only the " + title.toLowerCase() + " submissions already in?")));
+      const question = s.phase === "verdict" ? "Close voting early to skip missing votes?"
+        : label + " early and skip missing picks?";
+      const early = primary(label, () => confirmAction(question, label, event));
       early.disabled = !view.count;
       buttons = [hint("Closes when everyone submits."), early, ledger];
     } else if (s.phase === "trial") {
@@ -343,11 +353,11 @@ function mount(root, signal) {
       }
     }
     if (content.length) body.replaceChildren(...content);
-    if (s.isTest && !page && (lobby || s.phase === "reveal")) {
-      if (!controls.contains(bots)) controls.replaceChildren(bots);
-      while (bots.nextSibling) bots.nextSibling.remove();
-      controls.append(...buttons);
-    } else controls.replaceChildren(...buttons);
+    if (s.isTest && (lobby && !page || page === "manage")) buttons.unshift(bots);
+    if (!controls.childElementCount) controls.append(...buttons);
+    else buttons.forEach((node, index) => {
+      if (node.matches("button")) controls.children[index].disabled = node.disabled;
+    });
     footer.className = showRoster ? "roster" : "summary";
     footer.replaceChildren(...(showRoster ? roster(s) : [summary]));
     footer.hidden = !showRoster && !summary;
@@ -358,7 +368,7 @@ function mount(root, signal) {
     secret = privateState;
     actions = next;
     effects.cancel();
-    const key = [s.round, s.phase, s.winner, s.runoff?.attempt, s.runoff?.candidates].join("/");
+    const key = [s.round, s.phase, s.winner, s.verdict?.hung, s.runoff?.attempt, s.runoff?.candidates].join("/");
     const previous = actions.previous;
     if (phase !== key) {
       phase = key;

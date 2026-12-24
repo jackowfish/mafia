@@ -205,3 +205,23 @@ body:has([data-screen="mayor"][data-sky="dusk"]:not([hidden])) { --street: url("
     & .poster { margin-block: 4px; }
   }
 }
+
+[data-screen="mayor"] {
+  & .board > h2 { color: var(--gold); }
+  & .board { overflow-x: hidden; }
+  & .roster .panel { align-self: start; }
+  & .poster { margin-block: 6px; }
+  & .poster img { width: min(39%, 14dvh); }
+  & .summary { background: var(--panel); box-shadow: 0 5px #0f081ebe; border-radius: 10px; }
+  & .paper { min-height: 104px; }
+  & .rule .rank { padding-block: 16px; }
+  & .note { color: var(--gold); }
+  &[data-phase="runoff"] .deciding { padding: 10px; }
+  &[data-phase="runoff"] .candidates img { width: min(80%, 13dvh); }
+  &[data-phase="trial"] .poster { padding: 6px; }
+  &[data-phase="trial"] .poster .hint { padding: 5px; margin-top: 5px; }
+  &[data-phase="trial"] .poster h2 { margin: 0; }
+  &[data-phase="winner"] .winner { margin-inline: 12px; }
+  &[data-phase="reveal"] .paper { min-height: 118px; }
+  &[data-phase="reveal"] .board { gap: 18px; }
+}

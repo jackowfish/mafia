@@ -34,11 +34,17 @@ document.title = "Mafia";
 const nameField = field("name", "Your name");
 const codeField = field("joinCode", "Table code");
 const submit = { join: $("join"), claim: $("claim"), create: $("create") };
+const author = el("a", "", "Jack Decker");
+author.href = "https://github.com/jackowfish";
+author.rel = "noopener noreferrer";
+const credits = el("small", "", "Made with ♥ by ", author, " · Voices: elevenlabs.io");
 lobby.replaceChildren(el("h1", "panel", "Mafia"), heading, nameField, codeField, hint,
-  ...Object.values(submit), alternate, $("lobbyErr"), el("small", "", location.hostname));
+  ...Object.values(submit), alternate, $("lobbyErr"), credits);
 $("join").textContent = "Join";
 $("create").textContent = "Open a table";
 $("claim").textContent = "Be the Mayor";
+
+for (const action of Object.values(submit)) action.classList.add("primary");
 
 function show(next) {
   mode = next;
@@ -53,7 +59,6 @@ function show(next) {
 
 function sync() {
   for (const [key, action] of Object.entries(submit)) {
-    action.classList.add("primary");
     action.hidden = key !== mode;
     action.disabled = busy;
   }
@@ -70,15 +75,21 @@ function checkMayor(roomId, name) {
     onOffline() { $("connNote").hidden = false; },
     onError: exit,
     onChange(state) {
-      connection.close();
-      connection = null;
-      if (state.hasMayor) return enter(roomId, name);
-      busy = false;
-      show("claim");
-      $("claim").focus();
+      if (state.hasMayor) {
+        connection.close();
+        connection = null;
+        if (mode === "join") return enter(roomId, name);
+        return exit("This table already has a Mayor.");
+      }
+      if (mode !== "claim") {
+        busy = false;
+        show("claim");
+        $("claim").focus();
+      }
     },
   });
 }
+
 function exit(message = "") {
   connection?.close();
   life?.abort();
@@ -87,12 +98,12 @@ function exit(message = "") {
   $("connNote").hidden = true;
   $("room").hidden = true;
   $("room").replaceChildren();
+  $("room").className = "";
+  delete $("room").dataset.screen;
+  delete $("room").dataset.phase;
   $("lobby").hidden = false;
   show("join");
-  $("lobbyErr").textContent = ({
-    "room not found": "Table not found. Check the code.",
-    "mayor already seated": "This table already has a Mayor.",
-  })[message] ?? message;
+  $("lobbyErr").textContent = message;
   history.replaceState(null, "", "/");
   if (!message) $("joinCode").value = "";
   sync();
@@ -172,6 +183,8 @@ async function start(action) {
   const name = $("name").value.trim() || (action === "create" ? "Mayor" : loadSeat(roomId).name);
   if (action !== "create" && !roomId) return exit("Enter a table code.");
   if (!name) return exit("Enter your name.");
+  connection?.close();
+  connection = null;
   busy = true;
   sync();
   $("lobbyErr").textContent = "";

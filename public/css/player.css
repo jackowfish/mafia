@@ -9,18 +9,18 @@ body:has(#lobby:not([hidden])) {
   --street: url("/art/day-phone.png");
   background: var(--color-saloon);
 }
-body:has(#lobby:not([hidden]))::before, body:has(.player:not([hidden]))::before {
+body:has(#lobby:not([hidden]))::before, body:has([data-screen=player]:not([hidden]))::before {
   background-size: 100% 100%;
   background-position: center -13dvh;
   background-repeat: no-repeat;
   mask-image: linear-gradient(black 7%, transparent 26%);
 }
-.phone :is(#lobby, [data-screen=player]) .btn {
+.phone :where(#lobby, [data-screen=player]) .btn {
   min-height: 56px;
   font-size: 28px;
   padding: 6px 10px;
 }
-.phone :is(#lobby, [data-screen=player]) .primary {
+.phone :where(#lobby, [data-screen=player]) .primary {
   background: var(--color-ruby);
   color: var(--color-ivory);
   text-shadow: 0 3px #69161b;
@@ -59,20 +59,22 @@ body:has(#lobby:not([hidden]))::before, body:has(.player:not([hidden]))::before 
 }
 #joinCode { text-transform: uppercase; }
 #lobby p { color: var(--color-ice); align-self: center; }
-#lobby small { font-size: 23px; color: var(--color-sun); padding: 2dvh 0; }
+#lobby a { color: inherit; }
+#lobby small { font-size: 18px; color: var(--color-sun); padding: 2dvh 0; }
 #lobby #lobbyErr { color: var(--color-blush); grid-row: 5; }
 #lobbyErr:empty { display: none; }
 @media (max-height: 700px) {
   #lobby h1 { margin-top: 0; font-size: 64px; }
-  #lobby h2, #lobby small { display: none; }
+  #lobby h2 { display: none; }
+  #lobby small { padding: 0; }
   #lobby { gap: 12px; }
 }
 
-body:has(.player:is([data-phase=lobby], [data-phase=nominating], [data-phase=runoff], [data-phase=win], [data-phase=reveal])) {
+body:has([data-screen=player]:is([data-phase=lobby], [data-phase=nominating], [data-phase=runoff], [data-phase=win], [data-phase=reveal])) {
   --street: url("/art/day-phone.png");
 }
-body:has(.player[data-phase=table]) { --street: url("/art/moon-phone.png"); }
-body:has(.player) { background-color: var(--color-saloon); }
+body:has([data-screen=player][data-phase=table]) { --street: url("/art/moon-phone.png"); }
+body:has([data-screen=player]) { background-color: var(--color-saloon); }
 .player[data-screen=player] {
   display: flex;
   flex-direction: column;
@@ -81,6 +83,7 @@ body:has(.player) { background-color: var(--color-saloon); }
   overflow-x: clip;
   padding: 0 0 6px;
   .panel { padding: 8px; }
+  :focus-visible { outline-offset: -4px; }
   header {
     display: grid;
     grid-template-columns: 50px minmax(0,1fr) auto auto;
@@ -90,6 +93,10 @@ body:has(.player) { background-color: var(--color-saloon); }
     margin-bottom: 5px;
     font-size: 29px;
     small { color: var(--color-sun); }
+    &.long {
+      grid-template-columns: 50px 1fr auto;
+      span { grid-row: 2; grid-column: 1 / -1; font-size: 23px; }
+    }
     .btn { min-height: 48px; min-width: min(26vw,100px); font-size: 26px; }
   }
   h1 {
@@ -98,7 +105,6 @@ body:has(.player) { background-color: var(--color-saloon); }
     min-height: 61px;
     display: grid;
     align-items: center;
-    outline: none;
   }
   > p { background: var(--color-plum); font-size: 23px; }
   .scene {
@@ -109,7 +115,6 @@ body:has(.player) { background-color: var(--color-saloon); }
     gap: 14px;
     padding: 8px 0;
     &:empty { display: none; }
-    > .panel:not(.poster,.wanted) { font-size: 24px; }
   }
   .poster {
     transform: rotate(-4deg);
@@ -165,7 +170,7 @@ body:has(.player) { background-color: var(--color-saloon); }
     :disabled { opacity: 1; }
   }
   .pair > * { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
-  .scene .roll:has(:only-child), .scene .roll:has(:nth-child(2):last-child) {
+  .scene .roll:has(> :only-child), .scene .roll:has(> :nth-child(2):last-child) {
     grid-template-columns: repeat(auto-fit,minmax(120px,1fr));
   }
   .wanted {
@@ -192,13 +197,13 @@ body:has(.player) { background-color: var(--color-saloon); }
     justify-content: center;
     .poster:has(.btn) { min-width: 0; width: 46%; }
     .poster + .poster { transform: rotate(3deg); }
-    + .panel { color: var(--color-sun); background: var(--color-plum); font-size: 30px !important; }
+    + .panel { color: var(--color-sun); background: var(--color-plum); font-size: 30px; }
   }
   .waiting, .badge { align-self: center; width: min(68%, 32dvh); }
   .waiting { width: min(50%, 22dvh); }
   .badge + .panel {
     transform: rotate(-3deg);
-    font-size: 49px !important;
+    font-size: 49px;
     text-transform: uppercase;
     color: var(--color-sun);
   }
@@ -210,7 +215,7 @@ body:has(.player) { background-color: var(--color-saloon); }
   .mafia { background: var(--color-ruby); color: var(--color-ivory); }
   > .btn { margin-top: 12px; }
 }
-.player .peek {
+[data-screen=player] .peek {
   border: none;
   background: none;
   padding: 0;
@@ -234,7 +239,7 @@ body:has(.player) { background-color: var(--color-saloon); }
     align-items: center;
     justify-content: center;
     gap: 4dvh;
-    background: #241831ee;
+    background: #241831f7;
     padding: max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));
   }
   .secret {
@@ -253,8 +258,7 @@ body:has(.player) { background-color: var(--color-saloon); }
     > :first-child { font-size: min(22vw,13dvh); }
     > :nth-child(2) { font-size: 38px; border-radius: 9px; padding: 8px 0; }
   }
-  .partners { font-size: 24px; }
-  .secret:has(.partners) { width: min(80vw, 300px); }
+  .secret:has(.partners) { width: min(80vw, 262px); }
   .secret .partners { font-size: clamp(18px, 3dvh, 24px); }
   .blurb { max-width: 350px; font-size: 26px; }
 }
@@ -275,7 +279,22 @@ body:has(.player) { background-color: var(--color-saloon); }
   }
 }
 @media (orientation: landscape) {
-  .player .peek .face { flex-direction: row; gap: 3vw; }
-  .player .peek .secret { transform: none; max-width: 48%; }
-  .player .peek .blurb { width: 42%; }
+  [data-screen=player] .peek .face { flex-direction: row; gap: 3vw; }
+  [data-screen=player] .peek .secret { transform: none; max-width: 48%; }
+  [data-screen=player] .peek .blurb { width: 42%; }
+  [data-screen=player] .peek .partners { font-size: 17px; }
+  [data-screen=player] .peek .secret > :nth-child(2) { font-size: 29px; }
+}
+@media (min-width: 365px) {
+  [data-screen=player].player .choices:has(> :nth-child(9)) {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    > .btn {
+      min-height: 82px;
+      font-size: 23px;
+      grid-template-columns: 36% minmax(0,1fr);
+      padding: 4px;
+    }
+    small { grid-column: span 2; font-size: 19px; }
+    img { grid-row: auto; }
+  }
 }

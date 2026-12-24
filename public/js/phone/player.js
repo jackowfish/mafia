@@ -3,15 +3,8 @@ import { bindPeek, burst, timeline } from "../shared/motion.js";
 
 const titles = {
   lobby: "You’re seated", table: "Night and discussion", nominating: "Nominate 2 players",
-  runoff: "Runoff", trial: "Trial", verdict: "Voting", results: "Results", reveal: "Cards revealed",
+  runoff: "Runoff", trial: "Trial", verdict: "Who hangs?", results: "Results", reveal: "Cards revealed",
 };
-const blurbs = {
-  mafia: "Each night, the Mafia choose one player to kill.",
-  town: "Find the Mafia and vote to hang them.",
-  angel: "Each night, protect one player from the Mafia.",
-  sheriff: "Each night, point to one player and the Mayor signals if they’re Mafia.",
-};
-const roles = { mafia: "Mafia", town: "Townsperson", angel: "Angel", sheriff: "Sheriff" };
 const hold = "Hold to see your secret card";
 const amount = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
 const accused = (s, id) => s.accused?.some(a => a.id === id);
@@ -52,16 +45,17 @@ function peekCard(large, signal) {
   function refresh(state, p) {
     const { card, partners } = p;
     const names = partners?.map(id => nameOf(state, id)).join(", ");
-    face.replaceChildren(el("span", "secret", rank(card), el("span", card.role, roles[card.role]),
+    face.replaceChildren(el("span", "secret", rank(card), el("span", card.role, card.title),
       names ? el("span", "partners", "Mafia partners · " + names) : null),
-    el("span", "blurb", blurbs[card.role]));
+    el("span", "blurb", card.blurb));
   }
   return { peek, refresh };
 }
 
-function progress(s) {
-  if (s.runoff) return `${s.runoff.picksIn}/${s.runoff.picksTotal} submitted`;
-  if (s.phase === "nominating") return `${s.nomsIn}/${s.nomsTotal} submitted`;
+function progress(s, submitted = false) {
+  const suffix = submitted ? "" : " submitted";
+  if (s.runoff) return `${s.runoff.picksIn}/${s.runoff.picksTotal}${suffix}`;
+  if (s.phase === "nominating") return `${s.nomsIn}/${s.nomsTotal}${suffix}`;
   if (s.phase === "verdict") return `${s.votesIn}/${s.votersTotal} jury votes`;
   return "";
 }
@@ -108,6 +102,7 @@ function ballot(box, s, actions, effects) {
   }
   return (state, pool, rest, locked) => {
     picks = locked ? [] : picks.filter(id => pool.some(m => m.id === id));
+    grid.hidden = !!locked;
     grid.classList.toggle("pair", !!state.runoff && pool.length <= 2);
     for (const node of [...grid.children]) {
       if (!pool.some(m => m.id === node.value)) node.remove();
@@ -125,7 +120,7 @@ function ballot(box, s, actions, effects) {
       node.setAttribute("aria-label", m.name);
       node.disabled = !!locked;
     }
-    others.replaceChildren(...rest.map(m => rosterItem(state, m)));
+    others.replaceChildren(...(locked ? state.members.filter(m => !m.isHost) : rest).map(m => rosterItem(state, m)));
     confirm.hidden = !!locked;
     paint();
   };
@@ -141,7 +136,6 @@ function trial(box, s, actions, live, effects) {
   for (const { id, count } of s.accused) {
     const m = s.members.find(m => m.id === id);
     const submit = button("Vote", () => vote(id), "btn primary");
-    submit.setAttribute("aria-label", "Vote for " + m.name);
     votes.push(submit);
     const sheet = el("div", "panel wanted", portrait(m, "bust"), el("h2", "", m.name),
       el("p", "", amount(count, "nomination")), el("div", "btn", "Accused"), submit);
@@ -156,7 +150,9 @@ function trial(box, s, actions, live, effects) {
     votes.forEach((b, i) => {
       b.hidden = !canVote || !!p.votedFor;
       b.previousSibling.hidden = !b.hidden;
-      b.parentNode.querySelector("h2").textContent = nameOf(state, state.accused[i].id);
+      const name = nameOf(state, state.accused[i].id);
+      b.parentNode.querySelector("h2").textContent = name;
+      b.setAttribute("aria-label", "Vote for " + name);
     });
   };
 }
@@ -167,7 +163,7 @@ function reveal(s) {
     if (!m.inRound) continue;
     const hand = s.allCards[m.id];
     cards.append(el("div", "panel", portrait(m, "bust"), el("span", "", m.name), rank(hand),
-      el("small", hand.role, roles[hand.role] + " · " + status(s, m))));
+      el("small", hand.role, hand.title + " · " + status(s, m))));
   }
   return cards;
 }
@@ -200,18 +196,20 @@ function describe(s, p, me) {
   }
 }
 
+function tally(s) {
+  return s.accused.map(({ id }) => nameOf(s, id) + " " + amount(s.verdict.counts[id], "vote")).join(" · ");
+}
+
 function results(box, s) {
   const { condemnedId, counts, hung } = s.verdict;
   const pair = el("div", "pairing");
-  const tally = [];
   for (const { id } of s.accused) {
     const m = s.members.find(m => m.id === id);
     const votes = amount(counts[id], "vote");
     if (hung || condemnedId === id) pair.append(poster(m, hung ? el("div", "btn", votes) : null));
-    tally.push(m.name + " " + votes);
   }
   box.append(pair);
-  if (!hung) box.append(panel(tally.join(" · ")));
+  if (!hung) box.append(panel(tally(s)));
 }
 
 let view;
@@ -258,14 +256,23 @@ function build(root, s, p, actions, key) {
   const voting = ["trial", "verdict"].includes(phase) && trial(box, s, actions, live, effects);
   if (phase === "lobby") box.append(poster(me), panel(), button("Rename", actions.rename), button("Leave", actions.leave));
   if (phase === "offline") box.append(art("waiting"), panel("Your seat is saved"), panel("Last seen · " + (progress(s) || titles[s.phase])));
-  if (phase === "win") box.append(art("badge"), panel(winner(s)), panel("Waiting for the Mayor to reveal cards"));
+  if (phase === "win") {
+    const result = el("h1", "panel", winner(s));
+    result.tabIndex = -1;
+    box.append(art("badge"), result);
+    if (s.verdict?.condemnedId) {
+      box.append(panel(nameOf(s, s.verdict.condemnedId) + " hangs", el("p", "", tally(s))));
+    }
+    box.append(panel("Waiting for the Mayor to reveal cards"));
+  }
   if (phase === "results") results(box, s);
   if (hand) box.append(hand.peek);
   if (phase === "table" && !hand) box.append(poster(me));
-  if (phase === "reveal") box.append(reveal(s), panel("Waiting for the next deal"));
+  if (phase === "reveal") box.append(panel("Waiting for the next deal"));
 
   function update(state, secret, a) {
     name.textContent = a.me.name;
+    header.classList.toggle("long", a.me.name.length > 10);
     let heading = titles[phase];
     let message = describe(state, secret, a.me);
     if (phase === "offline") {
@@ -273,17 +280,24 @@ function build(root, s, p, actions, key) {
       message = "Reconnecting to table " + state.roomId + "…";
     } else if (phase === "win" || phase === "reveal") {
       heading = phase === "win" ? "" : state.winner ? winner(state) : titles.reveal;
+      if (phase === "reveal") {
+        box.querySelector(".revealed")?.remove();
+        box.prepend(reveal(state));
+      }
       message = "";
     } else {
       if (phase === "lobby") {
         box.firstChild.lastChild.textContent = a.me.name;
         box.children[1].textContent = state.hasMayor ? "Waiting for the Mayor to deal" : "Waiting for a Mayor";
       }
+      if (phase === "nominating" && secret.nominated) heading = "Nominations";
       if (phase === "results") heading = state.verdict.hung ? "Hung jury" : nameOf(state, state.verdict.condemnedId) + " hangs";
       if (phase === "runoff") heading = state.runoff.attempt > 1 ? "Still tied" : state.runoff.candidates.length + " tied";
       if (phase === "nominating" && !live) heading = "Waiting for nominations";
       if (state.drawnByLot && voting) message += " A random draw broke the tie.";
-      message = [progress(state), message].filter(Boolean).join(" · ");
+      const submitted = choosing && (state.runoff ? secret.runoffPick : secret.nominated);
+      const count = progress(state, submitted);
+      message = [count, message].filter(Boolean).join(" · ");
     }
     title.hidden = !heading;
     title.textContent = heading;
@@ -299,13 +313,17 @@ function build(root, s, p, actions, key) {
     }
     roll.hidden = !!choose || phase === "reveal";
     if (!roll.hidden) roll.replaceChildren(...players.map(m => rosterItem(state, m)));
-    if (a.previous && progress(state) !== progress(a.previous)) effects.punch(note);
+    if (!offline && a.previous && progress(state) !== progress(a.previous)) effects.punch(note);
   }
   update(s, p, actions);
   if (previous && !offline) {
-    title.focus({ preventScroll: true });
+    (title.hidden ? box.children[1] : title).focus({ preventScroll: true });
     window.scrollTo(0, 0);
-    if (phase === "win") {
+    if (phase === "reveal" && previous.phase !== phase) {
+      for (const [i, card] of [...box.firstChild.children].entries()) {
+        effects.pose(card, ["rotateY(-88deg)", "rotateY(5deg)", "none"], 280, i * 55);
+      }
+    } else if (phase === "win") {
       effects.enter(box.children[1], s.winner);
       burst(effects, box.firstChild, 260);
     } else if (large && hand && s.round !== previous.round) {
@@ -323,6 +341,5 @@ export function render(root, s, p, actions) {
   if (view?.key === key && !view.signal.aborted) {
     view.effects.cancel();
     view.update(s, p, actions);
-  }
-  else view = build(root, s, p, actions, key);
+  } else view = build(root, s, p, actions, key);
 }

@@ -1,5 +1,9 @@
 export function connect({ handshake, onReady, onChange, onError, onOffline, onKicked }) {
-  const socket = io({ reconnectionDelayMax: 2000, timeout: 8000, autoConnect: false });
+  // Requests in one polling session can reach different replicas, which refuse them.
+  const socket = io({
+    transports: ["websocket", "polling"], tryAllTransports: true,
+    reconnectionDelayMax: 2000, timeout: 8000, autoConnect: false,
+  });
   const life = new AbortController();
   const watch = handshake.event === "watch";
   let previous = null;
